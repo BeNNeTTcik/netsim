@@ -18,7 +18,6 @@ import {
   cidr,
   fam,
   getDev,
-  getIface,
   globals6,
   hasIp,
   ifaceStatus,

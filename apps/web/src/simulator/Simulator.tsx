@@ -43,7 +43,8 @@ import { PACKS, PROFILES, PackId, PackSet, devicesFor, matchProfile, packSet, pr
 import { DeviceGlyph, DeviceIcon, UiIcon, UiIconName } from './icons';
 import { type LastCmd, type Win, tabsFor } from './deviceTabs';
 import { SequenceDiagram } from './Details';
-import { Handle, NoteEditor, NoteToolbar, NotesLayer, noteBox } from './notes';
+import { noteBox } from './noteGeometry';
+import { Handle, NoteEditor, NoteToolbar, NotesLayer } from './notes';
 import { newNote, notesOf } from '@netsim/engine/noteData';
 import type { Note } from '@netsim/engine/model';
 import { useShallow } from 'zustand/react/shallow';
@@ -187,8 +188,9 @@ export default function Simulator({
   const [variant, setVariant] = useState<string | undefined>(initial.variant);
   // okno wyboru stanu początkowego: przy pierwszym otwarciu scenariusza z wariantami (bez zapisanego postępu)
   const [pickStart, setPickStart] = useState(() => !initial.restored && !startVariant && pickableVariants(scenarioId, allowedVariants).length > 1);
+  // sieć do renderowania jest w stanie; netRef – ta sama sieć dla obsługi zdarzeń i symulacji (zmiany w miejscu + bump())
+  const [net, setNetState] = useState<Network>(initial.net);
   const netRef = useRef<Network>(initial.net);
-  const net = netRef.current;
   const [ver, bump] = useReducer((x: number) => x + 1, 0);
   const [packs, setPacksState] = useState<PackSet>(initial.packs);
   const packsRef = useRef(packs);
@@ -582,6 +584,7 @@ export default function Simulator({
   const loadScenario = (id: string, isFresh: boolean, v?: string) => {
     const s: Saved = isFresh ? fresh(id, v) : load(id, persist);
     netRef.current = s.net;
+    setNetState(s.net);
     setVariant(s.variant);
     setSelNote(null);
     setEditNote(null);
@@ -1069,6 +1072,7 @@ export default function Simulator({
   /** wstawia sieć (z pliku albo ze stanu początkowego scenariusza nauczyciela) w miejsce bieżącej */
   const putNet = (n: Network) => {
     netRef.current = n;
+    setNetState(n);
     setSelNote(null);
     setEditNote(null);
     setSel([]);

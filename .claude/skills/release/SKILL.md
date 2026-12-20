@@ -11,7 +11,7 @@ description: Wydanie nowej wersji netsim – conventional commits, PR release-pl
 2. Każdy push do `main` uruchamia `release.yml`: **release-please** aktualizuje PR „chore(main): release x.y.z”
    (wersja w `package.json`, `CHANGELOG.md`). Typ wersji wynika z commitów: `fix:` → patch, `feat:` → minor,
    `feat!:` / `BREAKING CHANGE:` → major.
-3. **Scalenie PR release** = tag + GitHub Release + job `deploy`: `npm run verify`, build z `BASE_PATH=/<repo>/`,
+3. **Scalenie PR release** = tag + GitHub Release + job `deploy`: `npm run verify`, build z `BASE_PATH=/` (własna domena z `apps/web/public/CNAME`),
    wysłanie map źródeł do Sentry (gdy jest token), usunięcie `.map`, wdrożenie na GitHub Pages.
 4. Ręczne wdrożenie bieżącego `main`: Actions → „Release i wdrożenie” → Run workflow.
 
@@ -23,7 +23,7 @@ Nie twórz tagów ani wersji ręcznie, nie edytuj `CHANGELOG.md` – robi to rel
 - Settings → Actions → General → Workflow permissions: zezwól na tworzenie PR przez GitHub Actions.
 - Monitoring błędów (opcjonalnie): zmienne `SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT`, sekret `SENTRY_AUTH_TOKEN`.
   Bez nich aplikacja działa normalnie, a SDK Sentry nie trafia do paczki.
-- Monitoring dostępności: zmienna `PRODUCTION_URL` (np. `https://<user>.github.io/netsim/`) – `monitor.yml` co godzinę
+- Monitoring dostępności: zmienna `PRODUCTION_URL` (np. `https://netsimlab.pl/`) – `monitor.yml` co godzinę
   uruchamia testy E2E na produkcji; niepowodzenie = e-mail z GitHuba.
 
 ## Co monitorujemy

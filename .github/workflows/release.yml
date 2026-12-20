@@ -40,7 +40,8 @@ jobs:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url }}
     env:
-      BASE_PATH: /${{ github.event.repository.name }}/
+      # własna domena (apps/web/public/CNAME) – aplikacja leży w katalogu głównym, nie pod /<repo>/
+      BASE_PATH: /
       VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
       VITE_SENTRY_ENV: production
       SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}

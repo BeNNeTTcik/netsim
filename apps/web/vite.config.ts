@@ -4,7 +4,7 @@ import { defineConfig } from 'vite';
 
 const engine = fileURLToPath(new URL('../../packages/engine/src', import.meta.url));
 
-// BASE_PATH ustawia workflow wdrożenia (GitHub Pages serwuje aplikację pod /<repo>/).
+// BASE_PATH ustawia workflow wdrożenia: „/” dla własnej domeny, „/<repo>/” dla adresu <konto>.github.io/<repo>/.
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   base: process.env.BASE_PATH ?? '/',

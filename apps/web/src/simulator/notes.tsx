@@ -2,49 +2,10 @@
 // Opisy na obszarze roboczym: napisy i obszary (prostokąty z etykietą, np. „Sieć A · 192.168.1.0/24”).
 // Są tylko rysunkiem dla ucznia – silnik symulacji ich nie widzi.
 import React, { useEffect, useRef, useState } from 'react';
-import type { Note, NoteColor } from '@netsim/engine/model';
+import type { Note } from '@netsim/engine/model';
 import { UiIcon } from './icons';
 import styles from './styles.module.css';
-
-export const NOTE_COLORS: { id: NoteColor; label: string }[] = [
-  { id: 'ink', label: 'Domyślny' },
-  { id: 'blue', label: 'Niebieski' },
-  { id: 'green', label: 'Zielony' },
-  { id: 'amber', label: 'Pomarańczowy' },
-  { id: 'red', label: 'Czerwony' },
-  { id: 'violet', label: 'Fioletowy' },
-];
-
-export const TEXT_SIZES = [14, 18, 24, 32, 44];
-/** rozmiary etykiety obszaru (14 – domyślny) */
-export const ZONE_SIZES = [12, 14, 18, 24, 32];
-const LINE = 1.25;
-
-export const colorClass = (c: NoteColor) => styles[`nc_${c}`] ?? '';
-
-// ---------- pomiar tekstu ----------
-
-let ctx: CanvasRenderingContext2D | null = null;
-function measure(text: string, size: number, bold: boolean): number {
-  try {
-    if (!ctx) ctx = document.createElement('canvas').getContext('2d');
-    if (ctx) {
-      ctx.font = `${bold ? 700 : 500} ${size}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
-      return ctx.measureText(text).width;
-    }
-  } catch {
-    /* brak canvasu */
-  }
-  return text.length * size * 0.56;
-}
-
-/** Prostokąt zajmowany przez opis (dla napisu – obliczony z treści). */
-export function noteBox(n: Note): { x: number; y: number; w: number; h: number } {
-  if (n.kind === 'zone') return { x: n.x, y: n.y, w: n.w, h: n.h };
-  const lines = (n.text || ' ').split('\n');
-  const w = Math.max(24, ...lines.map((l) => measure(l, n.size, n.bold))) + 8;
-  return { x: n.x - 4, y: n.y - 2, w, h: lines.length * n.size * LINE + 4 };
-}
+import { LINE, NOTE_COLORS, TEXT_SIZES, ZONE_SIZES, colorClass, noteBox } from './noteGeometry';
 
 // ---------- rysowanie w SVG ----------
 
