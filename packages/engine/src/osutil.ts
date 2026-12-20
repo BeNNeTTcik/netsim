@@ -2,7 +2,10 @@
 // Wspólne pomocnicze funkcje trybów systemu (Okienka, Pingwinek, Słupki): format wyniku, podpowiedzi, tokeny polecenia.
 
 import type { CliActions, CliLine, CliResult } from './cli';
-import { Device, Iface, Network, findIfaceByName, ifaceStatus } from './model';
+import { Device, Iface, Network, OsMode, findIfaceByName, ifaceStatus } from './model';
+
+/** nazwa trybu systemu w tekstach dla ucznia */
+export const OS_LABEL: Record<OsMode, string> = { sim: 'symulator', windows: 'Okienka', linux: 'Pingwinek' };
 import type { PackSet } from './packs';
 
 /** pierwszy wiersz każdej odpowiedzi trybu systemu */

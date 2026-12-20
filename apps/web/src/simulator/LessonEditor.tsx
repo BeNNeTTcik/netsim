@@ -3,7 +3,7 @@
 // Scenariusz zapisuje się razem z siecią (menu Sieć → Zapisz do pliku), uczeń wczytuje go przez Otwórz z pliku.
 import { useId, useState } from 'react';
 import { CHECKS, LEVELS, checkProblem, emptyCheck, type CheckSpec, type CheckType, type Lesson, type LessonTask } from '@netsim/engine/lesson';
-import { hasIp, maskToPrefix, type Network } from '@netsim/engine/model';
+import { hasIp, isVirtual, maskToPrefix, type Network } from '@netsim/engine/model';
 import styles from './styles.module.css';
 import { Button } from './ui/Button';
 
@@ -156,7 +156,7 @@ export function LessonEditor({ net, title, onSave, onCancel }: Props) {
                         <select value={String(c[f.key])} onChange={(e) => setCheck(i, { [f.key]: e.target.value })} disabled={!dev}>
                           <option value="">wybierz…</option>
                           {dev?.ifaces
-                            .filter((x) => !x.tunnel)
+                            .filter((x) => !isVirtual(x))
                             .map((x) => (
                               <option key={x.name}>{x.name}</option>
                             ))}

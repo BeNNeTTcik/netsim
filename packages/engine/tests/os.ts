@@ -1,9 +1,11 @@
 // © 2026 Mateusz Dampc. Wszelkie prawa zastrzeżone. Szczegóły: plik LICENSE.
 // Testy trybów systemu (Windows / Linux): polecenia wpisywane w terminalu (strict), ich wyniki i skutki w modelu.
 // Uruchomienie z katalogu projektu:  npx tsx tests/os.ts
-import { SCENARIOS, buildScenarioChecked, scenarioById } from '../src/scenarios';
+import { buildScenarioChecked, loadAllScenarios, scenarioById } from '../src/scenarios';
 import { Sim, SimEvent } from '../src/engine';
-import { runCommand, CliActions, prompt, completeCommand, saveFile } from '../src/cli';
+import { runCommand, CliActions, prompt, completeCommand, saveFile, loadTerminals } from '../src/cli';
+
+const [SCENARIOS] = await Promise.all([loadAllScenarios(), loadTerminals()]);
 
 const noAct = new Proxy({}, { get: () => () => {} }) as unknown as CliActions;
 import { Network } from '../src/model';
@@ -232,6 +234,8 @@ console.log('\n========== narzędzia komputera ==========');
   pcs('PC1', 'mail check');
   pcs('PC1', 'http www.szkola.lab');
   pcs('PC1', 'netsh interface ipv6 set interface GigabitEthernet0/0 routerdiscovery=enabled');
+  pcs('PC1', 'netsh interface ipv6 delete neighbors');
+  expect(dev('PC1').nd.length === 0, 'PC1 (Okienka): netsh interface ipv6 delete neighbors czyści sąsiadów IPv6');
   pcs('PC1', 'dir');
   pcs('PC1', 'os linux');
   pcs('PC1', 'wget --user=uczen --password=haslo123 ftp://ftp.szkola.lab/zadanie.txt');

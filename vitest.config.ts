@@ -13,6 +13,7 @@ export default defineConfig({
   test: {
     include: ['packages/*/src/**/*.test.ts', 'apps/*/src/**/*.test.{ts,tsx}'],
     environment: 'node',
+    setupFiles: ['packages/engine/tests/setup.ts'],
     coverage: {
       provider: 'v8',
       include: ['packages/engine/src/**'],

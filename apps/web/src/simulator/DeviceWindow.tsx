@@ -1,6 +1,8 @@
 // © 2026 Mateusz Dampc. Wszelkie prawa zastrzeżone. Szczegóły: plik LICENSE.
 // Okienkowa konfiguracja urządzeń. Każda akcja w oknie jest tłumaczona na polecenie CLI
 // i wykonywana tak samo, jak wpisana w terminalu – stopka okna pokazuje to polecenie.
+// terminale systemów (Okienka, Pingwinek, Słupki) wczytują się razem z oknem urządzenia
+import '@netsim/engine/terminals';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   Device,
@@ -30,6 +32,7 @@ import {
   layoutNames,
   layoutOf,
   shortIfName,
+  vlanList,
 } from '@netsim/engine/model';
 import { CliResult, Completion, type EditFile, completeCommand, prompt } from '@netsim/engine/cli';
 import { FileEditor } from './FileEditor';
@@ -753,20 +756,24 @@ function IfacesPanel({ net, dev, gui, packs }: { net: Network; dev: Device; gui:
             ifaceSpeed(i.name),
             ...(sw
               ? packs.vlan
-                ? [
-                    <select value={i.vlan} onChange={(e) => gui(`interface ${i.name} vlan ${e.target.value}`)} aria-label={`VLAN portu ${i.name}`}>
-                      {dev.vlans.map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.id} {v.name}
-                        </option>
-                      ))}
-                    </select>,
-                  ]
+                ? i.mode === 'trunk'
+                  ? [<span title={`Trunk 802.1Q – VLAN-y: ${i.allowed ? vlanList(i.allowed) || 'żadne' : 'wszystkie'}, natywny ${i.native ?? 1}`}>trunk</span>]
+                  : [
+                      <select value={i.vlan} onChange={(e) => gui(`interface ${i.name} vlan ${e.target.value}`)} aria-label={`VLAN portu ${i.name}`}>
+                        {dev.vlans.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.id} {v.name}
+                          </option>
+                        ))}
+                      </select>,
+                    ]
                 : []
               : [addrs.length ? addrs.map((a) => <div key={a}>{a}</div>) : <span className={styles.muted}>—</span>]),
             <code className={`${styles.small} ${styles.nowrap}`}>{i.mac}</code>,
             i.tunnel ? (
               `tunel ${i.tunnel.mode} → ${i.tunnel.remote}`
+            ) : i.parent ? (
+              `podinterfejs ${shortIfName(i.parent)}, VLAN ${i.dot1q ?? '?'}${i.nativeVlan ? ' natywny' : ''}`
             ) : pd ? (
               <>
                 {pd.name} {shortIfName(peer!.iface)}

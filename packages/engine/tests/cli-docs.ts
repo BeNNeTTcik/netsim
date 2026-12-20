@@ -18,11 +18,13 @@ Math.random = () => {
 };
 // silnik ładowany dopiero po ustawieniu ziarna – część wartości (np. licznik adresów MAC) losuje się przy ładowaniu modułu
 const { startFtp, startHttp, startMailCheck, startMailSend, startPrint } = await import('../src/apps');
-const { prompt, runCommand } = await import('../src/cli');
+const { prompt, runCommand, loadTerminals } = await import('../src/cli');
+await loadTerminals();
 const { Sim } = await import('../src/engine');
 const { OS_DOCS } = await import('../src/oscli');
 const { ALL_PACKS } = await import('../src/packs');
-const { buildScenarioChecked } = await import('../src/scenarios');
+const { buildScenarioChecked, loadAllScenarios } = await import('../src/scenarios');
+await loadAllScenarios();
 const { slupkiDocs } = await import('../src/slupki');
 
 const FILE = new URL('../../../docs/cli.md', import.meta.url);
@@ -60,6 +62,7 @@ const WIN: Record<string, Ex> = {
       'netsh interface ip set dns GigabitEthernet0/0 static 192.168.1.10',
       'netsh interface ip set address GigabitEthernet0/0 dhcp',
       'netsh interface ipv6 show neighbors',
+      'netsh interface ipv6 delete neighbors',
     ],
     err: [
       'netsh interface ip set address Ethernet static 192.168.1.20 255.255.255.0',

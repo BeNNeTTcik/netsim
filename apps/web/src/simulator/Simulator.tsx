@@ -5,8 +5,6 @@ import {
   DeviceType,
   Network,
   PROTO_COLORS,
-  PROTO_INFO,
-  stdUrl,
   PROTO_LABEL,
   Protocol,
   TYPE_LABEL,
@@ -26,16 +24,24 @@ import {
   sameIp,
   ifaceSpeed,
   shortIfName,
+  isVirtual,
   type PortLayout,
 } from '@netsim/engine/model';
 import { OutputLine, Sim, SimEvent, l4Info, transportOf } from '@netsim/engine/engine';
 import { startFtp, startHttp, startMailCheck, startMailSend, startPrint } from '@netsim/engine/apps';
-import { CliActions, CliResult, commandsFor, prompt, runCommand, saveFile } from '@netsim/engine/cli';
-import { slupkiDocs } from '@netsim/engine/slupki';
-import { simToOs } from '@netsim/engine/ostools';
+import { CliActions, CliResult, osEquivalent, prompt, runCommand, saveFile } from '@netsim/engine/cli';
 // jawnie folder scenarios/ – stary plik scenarios.ts (z poprzedniej wersji) nie może go przesłonić
 import { type Clip, type KeepConfig, copyDevices, pasteClip } from '@netsim/engine/clipboard';
-import { EXTRA_SCENARIOS, buildScenario, scenarioById, scenarioSig, tasksOf, variantOf, visibleScenarios } from '@netsim/engine/scenarios';
+import {
+  EXTRA_SCENARIOS,
+  buildScenario,
+  loadScenario as fetchScenario,
+  scenarioById,
+  scenarioSig,
+  tasksOf,
+  variantOf,
+  visibleScenarios,
+} from '@netsim/engine/scenarios';
 import { COPYRIGHT, TRADEMARKS } from '@netsim/engine/license';
 import { ScenarioInfo } from './ScenarioInfo';
 import { type Lesson, lessonTasks, netFile, readNetFile } from '@netsim/engine/lesson';
@@ -165,6 +171,7 @@ const ShareLink = lazy(() => import('./ShareLink').then((m) => ({ default: m.Sha
 const NewDevice = lazy(() => import('./NewDevice').then((m) => ({ default: m.NewDevice })));
 const PasteDialog = lazy(() => import('./PasteDialog').then((m) => ({ default: m.PasteDialog })));
 const LessonEditor = lazy(() => import('./LessonEditor').then((m) => ({ default: m.LessonEditor })));
+const HelpPanel = lazy(() => import('./HelpPanel').then((m) => ({ default: m.HelpPanel })));
 
 const topZ = (ws: Win[]) => ws.reduce((m, w) => Math.max(m, w.z), 10);
 
@@ -310,11 +317,14 @@ export default function Simulator({
     setPlayhead(v);
   };
 
-  // okno urządzenia pobierane w tle po starcie – pierwsze kliknięcie urządzenia nie czeka na sieć
+  // okno urządzenia i pliki scenariuszy z paska pobierane w tle po starcie – pierwsze kliknięcie nie czeka na sieć
   useEffect(() => {
-    const t = window.setTimeout(() => void loadDeviceWindow(), 1500);
+    const t = window.setTimeout(() => {
+      void loadDeviceWindow();
+      for (const s of shown) fetchScenario(s.id).catch(() => {});
+    }, 1500);
     return () => window.clearTimeout(t);
-  }, []);
+  }, [shown]);
 
   // ----- animacja -----
   useEffect(() => {
@@ -534,7 +544,7 @@ export default function Simulator({
     };
     const pr = prompt(d);
     // okno wysyła polecenie symulatora – w terminalu i stopce okna pokazujemy jego odpowiednik w składni systemu
-    const osLine = source === 'gui' ? simToOs(d, line) : null;
+    const osLine = source === 'gui' ? osEquivalent(d, line) : null;
     // polecenie z terminala: w trybie Windows / Linux obowiązuje składnia systemu
     const r = file
       ? saveFile(netRef.current, d, line, file.text, file.root, act, packsRef.current)
@@ -599,6 +609,14 @@ export default function Simulator({
     setLessonEdit(false);
     setPickStart(!isFresh && !s.restored && pickableVariants(id, allowedVariants).length > 1);
     bump();
+  };
+
+  /** inny scenariusz: najpierw wczytanie jego pliku (import()), potem budowa sieci */
+  const openScenario = (id: string, isFresh: boolean) => {
+    fetchScenario(id).then(
+      () => loadScenario(id, isFresh),
+      () => say('Nie udało się wczytać scenariusza. Sprawdź połączenie z internetem i spróbuj jeszcze raz.'),
+    );
   };
 
   const setPacks = (next: PackSet, msg?: string) => {
@@ -1008,7 +1026,7 @@ export default function Simulator({
   const pickPort = (devId: string, iface: string) => {
     const d = getDev(netRef.current, devId);
     if (!d) return;
-    const chosen = iface || d.ifaces.find((i) => !i.tunnel && !linkAt(netRef.current, devId, i.name))?.name || '';
+    const chosen = iface || d.ifaces.find((i) => !isVirtual(i) && !linkAt(netRef.current, devId, i.name))?.name || '';
     setPortPick(null);
     if (!chosen) {
       say(`${d.name}: wszystkie porty są zajęte.`);
@@ -1428,7 +1446,9 @@ export default function Simulator({
   );
   const sideInfo =
     infoTab === 'help' ? (
-      <Help packs={packs} />
+      <Suspense fallback={null}>
+        <HelpPanel packs={packs} />
+      </Suspense>
     ) : lessonEdit ? (
       <Suspense fallback={null}>
         <LessonEditor
@@ -1482,7 +1502,7 @@ export default function Simulator({
                     className={styles.menuItem}
                     onClick={() => {
                       setNetOpen(false);
-                      loadScenario('empty', true);
+                      openScenario('empty', true);
                     }}
                     title="Czysta kartka bez urządzeń"
                   >
@@ -1619,7 +1639,7 @@ export default function Simulator({
                       role="menuitem"
                       className={`${styles.menuItem} ${s.id === scenarioId ? styles.menuItemOn : ''}`}
                       onClick={() => {
-                        if (s.id !== scenarioId) loadScenario(s.id, false);
+                        if (s.id !== scenarioId) openScenario(s.id, false);
                         setScenOpen(false);
                       }}
                       title={s.id === 'empty' ? s.title : `${i + 1}. ${s.title}`}
@@ -2388,12 +2408,12 @@ function PortPicker({
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => first.current?.focus(), [devId]);
   const w = 260;
-  const h = Math.min(360, 92 + d.ifaces.filter((i) => !i.tunnel).length * 34);
+  const h = Math.min(360, 92 + d.ifaces.filter((i) => !isVirtual(i)).length * 34);
   const bw = bounds?.clientWidth ?? 800;
   const bh = bounds?.clientHeight ?? 600;
   const left = Math.max(6, Math.min(x + 14, bw - w - 6));
   const top = Math.max(6, Math.min(y - 20, bh - h - 6));
-  const phys = d.ifaces.filter((i) => !i.tunnel);
+  const phys = d.ifaces.filter((i) => !isVirtual(i));
   const anyFree = phys.some((i) => !linkAt(net, d.id, i.name));
   return (
     <div
@@ -2433,99 +2453,6 @@ function PortPicker({
           );
         })}
       </div>
-    </div>
-  );
-}
-
-function Help({ packs }: { packs: PackSet }) {
-  type Fake = Parameters<typeof commandsFor>[0];
-  const dedupe = (list: ReturnType<typeof commandsFor>) => {
-    const seen = new Set<string>();
-    return list.filter((c) => (seen.has(c.verb) ? false : (seen.add(c.verb), true)));
-  };
-  // Słupki: jeden wiersz na tryb – znak zachęty i polecenia, które w nim działają
-  const slupki = (type: DeviceType) =>
-    slupkiDocs(type, packs).map((m) => ({ verb: `${type === 'router' ? 'R1' : 'SW1'}${m.prompt}`, syntax: m.cmds.map((c) => c.syntax) }));
-  const groups: { title: string; cmds: { verb: string; syntax: string[] }[] }[] = [
-    { title: 'Komputer – Okienka', cmds: commandsFor({ type: 'pc', os: 'windows' } as Fake, packs) },
-    { title: 'Komputer – Pingwinek', cmds: commandsFor({ type: 'pc', os: 'linux' } as Fake, packs) },
-    { title: 'Serwer – Pingwinek', cmds: commandsFor({ type: 'server', os: 'linux' } as Fake, packs) },
-    { title: 'Router – Słupki', cmds: slupki('router') },
-    { title: 'Przełącznik – Słupki', cmds: slupki('switch') },
-    { title: 'Drukarka – polecenia symulatora', cmds: dedupe(commandsFor({ type: 'printer', os: 'sim' } as Fake, packs)) },
-  ];
-  return (
-    <div className={styles.help}>
-      <h3>Jak zacząć</h3>
-      <ol>
-        <li>Wybierz scenariusz u góry albo „Pusty projekt”.</li>
-        <li>
-          Przeciągnij urządzenia na schemat i połącz je narzędziem <strong>Kabel</strong>.
-        </li>
-        <li>Kliknij urządzenie, aby otworzyć jego okno i terminal.</li>
-        <li>
-          W trybie <strong>Symulacja</strong> kliknij kopertę albo wiersz listy, aby zobaczyć ramkę.
-        </li>
-        <li>
-          Menu <strong>Sieć</strong> zapisuje sieć do pliku – także z opisem i zadaniami nauczyciela.
-        </li>
-      </ol>
-      <h3>Kolory</h3>
-      <p>
-        <span className={styles.dot + ' ' + styles.dotUp} /> łącze aktywne · <span className={styles.dot + ' ' + styles.dotWarn} /> brak łącza ·{' '}
-        <span className={styles.dot + ' ' + styles.dotOff} /> interfejs wyłączony
-      </p>
-      <h3>Protokoły</h3>
-      <p className={styles.muted}>Kliknij protokół, aby otworzyć jego normę (RFC) na stronie rfc-editor.org.</p>
-      <p className={styles.chips}>
-        {protocolsFor(packs).map((p) => {
-          const ref = PROTO_INFO[p].refs.find((r) => stdUrl(r.id));
-          const url = ref && stdUrl(ref.id);
-          return url ? (
-            <a
-              key={p}
-              className={`${styles.chip} ${styles.chipLink}`}
-              style={{ background: PROTO_COLORS[p] }}
-              href={url}
-              target="_blank"
-              rel="noreferrer"
-              title={`${PROTO_INFO[p].name} – ${ref.id}: ${ref.title} (otwiera się w nowej karcie)`}
-            >
-              {PROTO_LABEL[p]} · {ref.id}
-            </a>
-          ) : (
-            <span key={p} className={styles.chip} style={{ background: PROTO_COLORS[p] }} title={PROTO_INFO[p].name}>
-              {PROTO_LABEL[p]}
-            </span>
-          );
-        })}
-      </p>
-      <h3>Polecenia w terminalu (włączone pakiety)</h3>
-      {groups.map((g) => (
-        <details key={g.title}>
-          <summary>{g.title}</summary>
-          <table className={styles.fields}>
-            <tbody>
-              {g.cmds.map((c) => (
-                <tr key={c.verb}>
-                  <th>{c.verb}</th>
-                  <td>
-                    {c.syntax.map((x) => (
-                      <div key={x}>
-                        <code>{x}</code>
-                      </div>
-                    ))}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </details>
-      ))}
-      <p className={styles.muted}>
-        Słowa kluczowe można skracać (np. <code>sh ip ro</code>, <code>conf t</code>). W terminalu: <code>help</code>, <code>help route</code>, a na routerze i
-        przełączniku także <code>?</code> – polecenia bieżącego trybu.
-      </p>
     </div>
   );
 }

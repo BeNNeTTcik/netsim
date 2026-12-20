@@ -121,7 +121,9 @@ export function EventDetails({ ev, net }: { ev: SimEvent | null; net: Network })
   const v6 = p?.v === 6;
   const ndp = v6 && p?.icmp && p.icmp.type >= 133 && p.icmp.type <= 137;
   const app = p?.tcp?.app;
-  const blocks: { label: string; color: string; flex: number }[] = [{ label: 'Ethernet II', color: L2, flex: 2 }];
+  const blocks: { label: string; color: string; flex: number }[] = [
+    { label: f.vlan ? `Ethernet II + 802.1Q (VLAN ${f.vlan})` : 'Ethernet II', color: L2, flex: 2 },
+  ];
   if (f.arp) blocks.push({ label: 'ARP', color: PROTO_COLORS.ARP, flex: 3 });
   if (f.eapol) blocks.push({ label: 'EAPOL / EAP', color: PROTO_COLORS.EAP, flex: 4 });
   if (outer) blocks.push({ label: `IPv${outer.v} – tunel`, color: PROTO_COLORS.TUNNEL, flex: 3 });
@@ -200,6 +202,9 @@ export function EventDetails({ ev, net }: { ev: SimEvent | null; net: Network })
           rows={[
             ['MAC docelowy', f.dst, macNote(f.dst)],
             ['MAC źródłowy', f.src],
+            ...(f.vlan
+              ? [['Znacznik 802.1Q', `0x8100, VLAN ${f.vlan}`, 'ramka na trunku – przełącznik wie, do którego VLAN-u należy'] as [string, string, string]]
+              : []),
             ['EtherType', f.etherType === 'ARP' ? '0x0806' : f.etherType === 'IPv6' ? '0x86DD' : f.etherType === 'EAPOL' ? '0x888E' : '0x0800', f.etherType],
           ]}
         />

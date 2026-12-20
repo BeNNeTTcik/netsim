@@ -41,7 +41,10 @@ import {
   ifaceStatus,
   sameIp,
   DISCARD_PORT,
+  portInVlan,
+  trunkAllows,
 } from './model';
+import { checkAcl } from './acl';
 import {
   ALL_NODES,
   ALL_ROUTERS,
@@ -58,6 +61,11 @@ import {
   withIid,
 } from './ipv6';
 import { serverListener } from './apps';
+
+/** ramka na port wyjściowy przełącznika: trunk dodaje znacznik (poza VLAN-em natywnym), port dostępowy wysyła ją bez znacznika */
+function tagFor(o: Iface, f: Frame, vlan: number): Frame {
+  return o.mode === 'trunk' && vlan !== (o.native ?? 1) ? { ...f, vlan } : f;
+}
 import { md5 } from './md5';
 import { howTo } from './osutil';
 import { ALL_PACKS, PackId, PackSet } from './packs';
@@ -196,6 +204,8 @@ export interface Frame {
   src: string;
   dst: string;
   etherType: 'ARP' | 'IPv4' | 'IPv6' | 'EAPOL';
+  /** znacznik IEEE 802.1Q – numer VLAN-u; brak – ramka bez znacznika */
+  vlan?: number;
   eapol?: EapolPdu;
   arp?: ArpPdu;
   ip?: IpPacket;
@@ -671,9 +681,27 @@ export class Sim {
     ev.dropped = true;
   }
 
-  transmit(d: Device, ifName: string, frame: Frame, why: string[] = []) {
+  transmit(d: Device, ifName: string, frame: Frame, why: string[] = []): void {
     const ifc = getIface(d, ifName)!;
     if (!ifc.up) return this.dropAt(d, ifName, frame, why, `Interfejs ${ifName} jest wyłączony – ramka nie może zostać wysłana.`);
+    if (ifc.parent) {
+      // podinterfejs (router-on-a-stick): ramka wychodzi kablem portu fizycznego, ze znacznikiem VLAN-u
+      if (ifc.dot1q === undefined)
+        return this.dropAt(
+          d,
+          ifName,
+          frame,
+          why,
+          `Podinterfejs ${ifName} nie ma przypisanego VLAN-u (encapsulation dot1Q <numer>) – nie wiem, jak oznaczyć ramkę.`,
+        );
+      const tagged: Frame = { ...frame, vlan: ifc.nativeVlan ? undefined : ifc.dot1q };
+      return this.transmit(d, ifc.parent, tagged, [
+        ...why,
+        ifc.nativeVlan
+          ? `Podinterfejs ${ifName} obsługuje VLAN natywny ${ifc.dot1q} – ramka wychodzi portem ${ifc.parent} bez znacznika.`
+          : `Podinterfejs ${ifName}: ramka dostaje znacznik 802.1Q VLAN ${ifc.dot1q} i wychodzi portem ${ifc.parent}.`,
+      ]);
+    }
     const peer = peerOf(this.net, d.id, ifName);
     if (!peer) return this.dropAt(d, ifName, frame, why, `Do interfejsu ${ifName} nie podłączono kabla.`);
     const pd = getDev(this.net, peer.dev)!;
@@ -727,7 +755,28 @@ export class Sim {
     if (getIface(d, ifName) && !getIface(d, ifName)!.up)
       return this.drop(ev, `Interfejs ${ifName} na ${d.name} wyłączono, zanim ramka dotarła – ramka przepadła.`);
     if (d.type === 'switch') return this.switchRx(d, ifName, f, ev);
-    const ifc = getIface(d, ifName)!;
+    let ifc = getIface(d, ifName)!;
+    if (d.type === 'router') {
+      // IEEE 802.1Q: ramkę ze znacznikiem (albo bez – VLAN natywny) obsługuje podinterfejs tego VLAN-u
+      const sub = d.ifaces.find((i) => i.parent === ifName && (f.vlan === undefined ? i.nativeVlan : i.dot1q === f.vlan && !i.nativeVlan));
+      if (f.vlan !== undefined && !sub)
+        return this.drop(ev, `Ramka ze znacznikiem VLAN ${f.vlan}, a na ${ifName} nie ma podinterfejsu z encapsulation dot1Q ${f.vlan} – router ją odrzuca.`);
+      if (sub) {
+        if (!sub.up) return this.drop(ev, `Podinterfejs ${sub.name} (VLAN ${sub.dot1q}) jest wyłączony – ramka odrzucona.`);
+        ev.notes.push(
+          f.vlan === undefined
+            ? `Ramka bez znacznika – trafia do podinterfejsu VLAN-u natywnego ${sub.name}.`
+            : `Znacznik 802.1Q VLAN ${f.vlan} → podinterfejs ${sub.name}. Router zdejmuje znacznik i dalej traktuje ramkę jak zwykłą.`,
+        );
+        ifc = sub;
+        f = { ...f, vlan: undefined };
+      }
+    } else if (f.vlan !== undefined) {
+      return this.drop(
+        ev,
+        `Ramka ma znacznik 802.1Q (VLAN ${f.vlan}), a karta sieciowa komputera ich nie obsługuje – odrzuca ją. Port przełącznika do komputera powinien być dostępowy (access).`,
+      );
+    }
     if ((f.arp || f.ip?.v === 4) && !this.has('ipv4'))
       return this.drop(ev, 'Stos IPv4 jest wyłączony (pakiet IPv4 nieaktywny w tym projekcie) – ramka ignorowana.');
     if (f.ip?.v === 6 && !this.has('ipv6')) return this.drop(ev, 'Stos IPv6 jest wyłączony (pakiet IPv6 nieaktywny w tym projekcie) – ramka ignorowana.');
@@ -761,7 +810,18 @@ export class Sim {
   /** Przełącznik uczący się (IEEE 802.1D) z VLAN-ami portów dostępowych (IEEE 802.1Q). */
   private switchRx(sw: Device, port: string, f: Frame, ev: SimEvent) {
     const inP = getIface(sw, port)!;
-    const vlan = inP.vlan;
+    const trunk = inP.mode === 'trunk';
+    const vlan = trunk ? (f.vlan ?? inP.native ?? 1) : inP.vlan;
+    if (trunk && !trunkAllows(inP, vlan))
+      return this.drop(ev, `Trunk ${port} nie przepuszcza VLAN-u ${vlan} (switchport trunk allowed vlan) – ramka odrzucona.`);
+    if (!trunk && f.vlan !== undefined)
+      return this.drop(
+        ev,
+        `Ramka ze znacznikiem VLAN ${f.vlan} na porcie dostępowym ${port} – port dostępowy przyjmuje tylko ramki bez znacznika. Ustaw na obu końcach trunk.`,
+      );
+    if (trunk)
+      ev.notes.push(f.vlan === undefined ? `Trunk ${port}: ramka bez znacznika → VLAN natywny ${vlan}.` : `Trunk ${port}: znacznik 802.1Q → VLAN ${vlan}.`);
+    f = { ...f, vlan: undefined };
     const sec = this.has('security');
     // --- IEEE 802.1X ---
     if (f.etherType === 'EAPOL') {
@@ -812,12 +872,12 @@ export class Sim {
     if (sec && this.secFilter(sw, inP, f, ev)) return;
     const closed = (i: Iface) => sec && !!i.dot1x && !i.authMac;
     const flood = (reason: string) => {
-      const outs = sw.ifaces.filter((i) => i.name !== port && i.vlan === vlan && i.up && peerOf(this.net, sw.id, i.name) && !closed(i));
+      const outs = sw.ifaces.filter((i) => i.name !== port && portInVlan(i, vlan) && i.up && peerOf(this.net, sw.id, i.name) && !closed(i));
       ev.notes.push(
-        `${reason} → zalewanie: kopia ramki na ${outs.length ? outs.map((o) => o.name).join(', ') : 'żaden port'} (tylko porty VLAN ${vlan}, bez portu wejściowego).`,
+        `${reason} → zalewanie: kopia ramki na ${outs.length ? outs.map((o) => o.name + (o.mode === 'trunk' ? ' (trunk)' : '')).join(', ') : 'żaden port'} (tylko porty VLAN ${vlan}, bez portu wejściowego).`,
       );
       if (!outs.length) ev.dropped = true;
-      for (const o of outs) this.transmit(sw, o.name, f, [`Kopia ramki zalewanej przez ${sw.name} w VLAN ${vlan}.`]);
+      for (const o of outs) this.transmit(sw, o.name, tagFor(o, f, vlan), [`Kopia ramki zalewanej przez ${sw.name} w VLAN ${vlan}.`]);
     };
     if (f.dst === BCAST_MAC) return flood('Adres docelowy to broadcast');
     if (isMcastMac(f.dst)) return flood(`Adres docelowy ${f.dst} to multicast IPv6 – przełącznik bez MLD snooping traktuje go jak broadcast`);
@@ -831,8 +891,13 @@ export class Sim {
       ev.dropped = true;
       return;
     }
+    if (outP && !portInVlan(outP, vlan)) return this.drop(ev, `Port ${dst.port} nie należy już do VLAN-u ${vlan} – ramka odrzucona.`);
     ev.notes.push(`Tablica MAC: ${f.dst} → ${dst.port}. Przekazuję ramkę tylko na ten port.`);
-    this.transmit(sw, dst.port, f, [`Przekazanie zgodnie z tablicą MAC przełącznika ${sw.name}.`]);
+    this.transmit(sw, dst.port, outP ? tagFor(outP, f, vlan) : f, [
+      outP?.mode === 'trunk' && vlan !== (outP.native ?? 1)
+        ? `Przekazanie zgodnie z tablicą MAC przełącznika ${sw.name}; port ${dst.port} to trunk, więc ramka dostaje znacznik 802.1Q VLAN ${vlan}.`
+        : `Przekazanie zgodnie z tablicą MAC przełącznika ${sw.name}.`,
+    ]);
   }
 
   // ----- bezpieczeństwo przełącznika: ochrona DHCP, SAVI (RFC 7039, 7513), RA-Guard (RFC 6105) -----
@@ -1401,8 +1466,31 @@ export class Sim {
     if (p.proto === 'TCP') return this.tcpRx(d, p, ev);
   }
 
+  /** Lista ACL na interfejsie: true – pakiet odrzucony (z notatką). */
+  private aclBlocks(d: Device, ifc: Iface, dir: 'in' | 'out', p: IpPacket, ev: SimEvent): boolean {
+    const name = dir === 'in' ? ifc.aclIn : ifc.aclOut;
+    if (!name || p.v !== 4) return false;
+    const acl = d.acls?.find((a) => a.name === name);
+    const where = `${dir === 'in' ? 'wejściowa' : 'wyjściowa'} lista ACL ${name} na ${ifc.name}`;
+    if (!acl) {
+      ev.notes.push(`${where}: lista nie istnieje, więc niczego nie filtruje.`);
+      return false;
+    }
+    const r = checkAcl(acl, p);
+    if (r.action === 'permit') {
+      ev.notes.push(`${where}: pakiet ${p.src} → ${p.dst} pasuje do reguły ${r.seq} „${r.text}” – przepuszczam.`);
+      return false;
+    }
+    this.drop(
+      ev,
+      `${where}: pakiet ${p.src} → ${p.dst} ${r.seq === null ? 'nie pasuje do żadnej reguły – na końcu listy stoi niewidoczne deny any' : `pasuje do reguły ${r.seq} „${r.text}”`}. Pakiet odrzucony.`,
+    );
+    return true;
+  }
+
   private routerIpRx(d: Device, ifc: Iface, p: IpPacket, ev: SimEvent) {
     if (p.proto === 'UDP' && p.udp?.dhcp && p.udp.dstPort === 67) return this.routerDhcp(d, ifc, p, ev);
+    if (this.aclBlocks(d, ifc, 'in', p, ev)) return;
     if (p.v === 4 && this.has('nat') && d.nat.outside.includes(ifc.name) && !this.natIn(d, p, ev)) return;
     const own = p.v === 4 ? d.ifaces.some((i) => hasIp(i) && i.ip === p.dst) : this.ownsIp6(d, p.dst) || sameIp(p.dst, ALL_NODES);
     if (own && p.v === 4 && d.nat64 && p.dst === d.nat64.pool && this.has('transition') && this.natFind46(d, p)) return this.translate46(d, ifc, p, ev);
@@ -1443,6 +1531,7 @@ export class Sim {
     }
     ev.notes.push(...r.notes);
     const out = getIface(d, r.iface)!;
+    if (this.aclBlocks(d, out, 'out', p, ev)) return;
     const before = p.src;
     if (p.v === 4 && this.has('nat') && d.nat.inside.includes(ifc.name) && d.nat.outside.includes(out.name) && !this.natOut(d, p, ev)) return;
     if (p.src !== before) {
@@ -2462,9 +2551,10 @@ export class Sim {
     if (a === null || b === null) return null;
     const used = new Set<string>([...d.leases.map((l) => l.ip), pool.gateway]);
     for (const dev of this.net.devices) for (const i of dev.ifaces) if (i.ip) used.add(i.ip);
+    const excluded = (x: number) => (d.dhcpExcluded ?? []).some((r) => x >= ipToInt(r.from)! && x <= ipToInt(r.to)!);
     for (let x = a; x <= b; x++) {
       const ip = intToIp(x);
-      if (!used.has(ip)) return ip;
+      if (!used.has(ip) && !excluded(x)) return ip;
     }
     return null;
   }

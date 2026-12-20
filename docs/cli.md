@@ -429,6 +429,7 @@ Zmienia ustawienia karty sieciowej z wiersza poleceń: adres i maskę, bramę, s
   netsh interface ipv6 set interface <if> routerdiscovery=enabled | disabled
                                                 - czy karta ma sama zbudować adres IPv6 z ogłoszeń routera (SLAAC).
   netsh interface ipv6 show neighbors           - podgląd sąsiadów IPv6 poznanych przez NDP.
+  netsh interface ipv6 delete neighbors         - zapomnienie sąsiadów IPv6 – komputer znowu zapyta o ich adresy MAC.
   netsh interface ip delete address <if> <adres>
                                                 - zabranie karcie adresu IPv4.
   netsh interface set interface <if> admin=enabled | admin=disabled
@@ -464,6 +465,11 @@ C:\Users\uczen> netsh interface ipv6 show neighbors
 styl systemu Okienka [][]
 
 (brak sąsiadów IPv6)
+
+C:\Users\uczen> netsh interface ipv6 delete neighbors
+styl systemu Okienka [][]
+
+Sąsiedzi IPv6 -----------------: 0 usunięto
 ```
 
 **Błędy i podpowiedzi**
@@ -2478,6 +2484,8 @@ Zmiany działają od razu – `write memory` tylko to potwierdza.
 |---|---|
 | `enable` | przejście do trybu uprzywilejowanego (#) – pełny podgląd i dostęp do konfiguracji |
 | `exit` | koniec sesji – terminal wraca do trybu podstawowego |
+| `show access-lists [<lista>]` | listy ACL z regułami, licznikami trafień i interfejsami, na których działają |
+| `show ip access-lists [<lista>]` | to samo co show access-lists |
 | `show running-config [interface <nazwa>]` | bieżąca konfiguracja zapisana poleceniami Słupków (tylko w trybie #); z interface – tylko jeden port |
 | `show interfaces [<nazwa>]` | interfejsy: stan, łącze, adres MAC; z nazwą – szczegóły jednego portu |
 | `show interfaces status` | wszystkie interfejsy w jednej tabeli: opis, stan, prędkość, VLAN i co jest po drugiej stronie kabla |
@@ -2504,6 +2512,8 @@ Zmiany działają od razu – `write memory` tylko to potwierdza.
 | `exit` | koniec sesji – terminal wraca do trybu podstawowego |
 | `write memory` | zapis konfiguracji – w symulatorze projekt zapisuje się sam, więc to tylko potwierdzenie |
 | `copy running-config startup-config` | to samo co write memory |
+| `show access-lists [<lista>]` | listy ACL z regułami, licznikami trafień i interfejsami, na których działają |
+| `show ip access-lists [<lista>]` | to samo co show access-lists |
 | `show running-config [interface <nazwa>]` | bieżąca konfiguracja zapisana poleceniami Słupków (tylko w trybie #); z interface – tylko jeden port |
 | `show interfaces [<nazwa>]` | interfejsy: stan, łącze, adres MAC; z nazwą – szczegóły jednego portu |
 | `show interfaces status` | wszystkie interfejsy w jednej tabeli: opis, stan, prędkość, VLAN i co jest po drugiej stronie kabla |
@@ -2543,6 +2553,12 @@ Zmiany działają od razu – `write memory` tylko to potwierdza.
 | `router ospf <nr procesu>` | konfiguracja OSPF; numer procesu jest tylko lokalny (symulator ma jeden proces) |
 | `no router ospf [nr procesu]` | wyłącza OSPF i usuwa jego trasy |
 | `ip dhcp pool <nazwa>` | tworzy albo zmienia pulę DHCP; potem network, default-router, range, dns-server |
+| `ip dhcp excluded-address <pierwszy adres> [<ostatni adres>]` | adresy, których serwer DHCP nie wyda (brama, serwery, drukarki) |
+| `no ip dhcp excluded-address <pierwszy adres> [<ostatni adres>]` | cofa wykluczenie adresów |
+| `access-list <numer> permit \| deny <reguła>` | dopisuje regułę do listy numerowanej: 1–99 standardowa (źródło), 100–199 rozszerzona (protokół, źródło, cel, port) |
+| `no access-list <numer>` | usuwa całą listę numerowaną |
+| `ip access-list standard \| extended <nazwa>` | tworzy listę nazwaną (albo otwiera istniejącą) i przechodzi do dopisywania reguł permit / deny |
+| `no ip access-list standard \| extended <nazwa>` | usuwa listę nazwaną |
 | `no ip dhcp pool <nazwa>` | usuwa pulę DHCP |
 | `ip nat inside source static <adres lokalny> <adres globalny>` | NAT statyczny 1:1 – host z sieci wewnętrznej widoczny z zewnątrz pod adresem globalnym |
 | `no ip nat inside source static <adres lokalny>` | usuwa NAT statyczny |
@@ -2554,6 +2570,7 @@ Zmiany działają od razu – `write memory` tylko to potwierdza.
 | `no tunnel <nazwa>` | usuwa tunel |
 | `nat64 prefix <prefiks>/96 pool <adres IPv4>` | włącza NAT64: pakiety IPv6 do prefiksu wychodzą jako IPv4 z adresu pool |
 | `no nat64` | wyłącza NAT64 |
+| `no interface <podinterfejs>` | usuwa podinterfejs routera (np. g0/1.10) |
 
 **`R1(config-if)#` – polecenia w trybie konfiguracji interfejsu (config-if)**
 
@@ -2569,6 +2586,9 @@ Zmiany działają od razu – `write memory` tylko to potwierdza.
 | `no ipv6 address <adres>/<długość>` | usuwa adres IPv6 |
 | `shutdown` | wyłącza interfejs (kabel zostaje, ale nic nim nie przechodzi) |
 | `no shutdown` | włącza interfejs; port zablokowany po naruszeniu zostaje też odblokowany |
+| `encapsulation dot1q <numer VLAN-u> [native]` | podinterfejs obsługuje ten VLAN: ramki wychodzą ze znacznikiem 802.1Q (native – bez znacznika) |
+| `ip access-group <lista> in \| out` | przypina listę ACL do interfejsu: in – pakiety wchodzące, out – wychodzące |
+| `no ip access-group [<lista>] in \| out` | odpina listę ACL od interfejsu |
 | `description <tekst>` | opis portu, np. „do sali 12” – widać go w show interfaces status i w konfiguracji |
 | `no description` | usuwa opis portu |
 | `ip helper-address <adres serwera DHCP>` | przekaźnik DHCP: zapytania klientów z tej sieci router wysyła do serwera w innej sieci |
@@ -2606,10 +2626,23 @@ Zmiany działają od razu – `write memory` tylko to potwierdza.
 |---|---|
 | `exit` | o jeden tryb w górę (z interfejsu do config, z config do #) |
 | `end` | koniec konfiguracji – powrót prosto do trybu uprzywilejowanego (#) |
+| `interface <nazwa>` | przejście do konfiguracji interfejsu: pełna nazwa albo skrót (GigabitEthernet0/1, gi0/1, g0/1, tun0) |
+| `ip dhcp pool <nazwa>` | tworzy albo zmienia pulę DHCP; potem network, default-router, range, dns-server |
 | `network <sieć> <maska>` | sieć, z której pula wydaje adresy |
 | `default-router <adres bramy>` | brama domyślna przekazywana klientom |
 | `dns-server <adres>` | serwer DNS przekazywany klientom |
-| `range <pierwszy adres> <ostatni adres>` | zakres wydawanych adresów (uproszczenie: zamiast wykluczania adresów podajesz od razu zakres) |
+| `range <pierwszy adres> <ostatni adres>` | zawęża wydawane adresy do zakresu (dodatek symulatora; bez niego pula obejmuje całą sieć minus ip dhcp excluded-address) |
+
+**`R1(config-ext-nacl)#` – polecenia w trybie konfiguracji listy ACL (config-ext-nacl / config-std-nacl)**
+
+| Polecenie | Co robi |
+|---|---|
+| `exit` | o jeden tryb w górę (z interfejsu do config, z config do #) |
+| `end` | koniec konfiguracji – powrót prosto do trybu uprzywilejowanego (#) |
+| `interface <nazwa>` | przejście do konfiguracji interfejsu: pełna nazwa albo skrót (GigabitEthernet0/1, gi0/1, g0/1, tun0) |
+| `ip access-list standard \| extended <nazwa>` | tworzy listę nazwaną (albo otwiera istniejącą) i przechodzi do dopisywania reguł permit / deny |
+| `permit <reguła>` | reguła przepuszczająca, np. permit ip any any albo permit tcp any any established |
+| `deny <reguła>` | reguła odrzucająca, np. deny ip 192.168.10.0 0.0.0.255 192.168.20.0 0.0.0.255 |
 
 **Przykładowa sesja**
 
@@ -2646,11 +2679,11 @@ R1(config)# ip dhcp pool GOSCIE
 R1(dhcp-config)# network 10.0.99.0 255.255.255.0
 styl systemu Słupki |.|.|
 
-Pula GOSCIE czeka na: default-router, range.
+Pula GOSCIE czeka na: default-router.
 R1(dhcp-config)# default-router 10.0.99.1
 styl systemu Słupki |.|.|
 
-Pula GOSCIE czeka na: range.
+Pula GOSCIE: 10.0.99.0/24, brama 10.0.99.1, zakres 10.0.99.1–10.0.99.254
 R1(dhcp-config)# range 10.0.99.100 10.0.99.150
 styl systemu Słupki |.|.|
 
@@ -2719,7 +2752,7 @@ R1# show ip
 styl systemu Słupki |.|.|
 
 błąd: polecenie „show ip” jest niepełne
-sugestia: dalej: interface | route | dhcp | nat | rip | ospf
+sugestia: dalej: access-lists | interface | route | dhcp | nat | rip | ospf
 
 pomoc: ? albo help
 ```
@@ -2772,6 +2805,7 @@ pomoc: ? albo help
 |---|---|
 | `enable` | przejście do trybu uprzywilejowanego (#) – pełny podgląd i dostęp do konfiguracji |
 | `exit` | koniec sesji – terminal wraca do trybu podstawowego |
+| `show interfaces trunk` | porty trunk: VLAN natywny i przepuszczane VLAN-y |
 | `show running-config [interface <nazwa>]` | bieżąca konfiguracja zapisana poleceniami Słupków (tylko w trybie #); z interface – tylko jeden port |
 | `show interfaces [<nazwa>]` | interfejsy: stan, łącze, adres MAC; z nazwą – szczegóły jednego portu |
 | `show interfaces status` | wszystkie interfejsy w jednej tabeli: opis, stan, prędkość, VLAN i co jest po drugiej stronie kabla |
@@ -2793,6 +2827,7 @@ pomoc: ? albo help
 | `exit` | koniec sesji – terminal wraca do trybu podstawowego |
 | `write memory` | zapis konfiguracji – w symulatorze projekt zapisuje się sam, więc to tylko potwierdzenie |
 | `copy running-config startup-config` | to samo co write memory |
+| `show interfaces trunk` | porty trunk: VLAN natywny i przepuszczane VLAN-y |
 | `show running-config [interface <nazwa>]` | bieżąca konfiguracja zapisana poleceniami Słupków (tylko w trybie #); z interface – tylko jeden port |
 | `show interfaces [<nazwa>]` | interfejsy: stan, łącze, adres MAC; z nazwą – szczegóły jednego portu |
 | `show interfaces status` | wszystkie interfejsy w jednej tabeli: opis, stan, prędkość, VLAN i co jest po drugiej stronie kabla |
@@ -2841,8 +2876,12 @@ pomoc: ? albo help
 | `no shutdown` | włącza interfejs; port zablokowany po naruszeniu zostaje też odblokowany |
 | `switchport access vlan <numer>` | przypisuje port do VLAN-u |
 | `no switchport access vlan` | port wraca do VLAN-u 1 |
-| `switchport mode access` | port dostępowy – w symulatorze każdy port przełącznika tak działa, więc to tylko potwierdzenie |
-| `switchport mode trunk` | port trunk (wiele VLAN-ów, ramki ze znacznikiem 802.1Q) – symulator go nie obsługuje |
+| `switchport mode access` | port dostępowy: należy do jednego VLAN-u, ramki bez znacznika |
+| `switchport mode trunk` | port trunk 802.1Q: jeden kabel niesie wiele VLAN-ów, ramki dostają znacznik z numerem VLAN-u |
+| `switchport trunk allowed vlan <lista> \| add <lista> \| remove <lista> \| all \| none` | które VLAN-y przechodzą przez trunk, np. 10,20,30-32 |
+| `no switchport trunk allowed vlan` | trunk znowu przepuszcza wszystkie VLAN-y |
+| `switchport trunk native vlan <numer>` | VLAN natywny trunku – jego ramki idą bez znacznika (na obu końcach musi być ten sam) |
+| `no switchport trunk native vlan` | VLAN natywny wraca do 1 |
 | `description <tekst>` | opis portu, np. „do sali 12” – widać go w show interfaces status i w konfiguracji |
 | `no description` | usuwa opis portu |
 | `switchport port-security` | włącza limit adresów MAC na porcie – domyślnie 1 adres, po przekroczeniu port się wyłącza |
@@ -3004,12 +3043,6 @@ pomoc: ? albo help
 
 ```text
 SW1(config-if)# switchport mode trunk
-styl systemu Słupki |.|.|
-
-błąd: symulator nie obsługuje portów trunk – każdy port należy do jednego VLAN-u
-sugestia: połącz przełączniki osobnym kablem dla każdego VLAN-u (switchport access vlan <numer>)
-
-pomoc: ? albo help
 ```
 
 ```text

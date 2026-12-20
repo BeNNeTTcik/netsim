@@ -1748,7 +1748,7 @@ export function simToOs(d: Device, line: string): string | null {
     case 'arp':
       return w ? 'arp -d' : 'sudo ip neigh flush all';
     case 'neighbors':
-      return w ? '' : 'sudo ip -6 neigh flush all';
+      return w ? 'netsh interface ipv6 delete neighbors' : 'sudo ip -6 neigh flush all';
     case 'hosts':
       if (a0 === 'add') return w ? `echo ${a2} ${a1} >> C:\\Windows\\System32\\drivers\\etc\\hosts` : `echo "${a2} ${a1}" | sudo tee -a /etc/hosts`;
       if (a0 === 'del') return w ? '' : `sudo sed -i '/${a1.replace(/\./g, '\\.')}/d' /etc/hosts`;

@@ -5,7 +5,7 @@
 import type { DeviceType, Protocol, ServiceName } from './model';
 
 export type PackId =
-  'ipv4' | 'ipv6' | 'routing' | 'nat' | 'transition' | 'transport' | 'dhcp' | 'vlan' | 'security' | 'dns' | 'web' | 'ftp' | 'mail' | 'ntp' | 'print';
+  'ipv4' | 'ipv6' | 'routing' | 'nat' | 'acl' | 'transition' | 'transport' | 'dhcp' | 'vlan' | 'security' | 'dns' | 'web' | 'ftp' | 'mail' | 'ntp' | 'print';
 
 export interface Pack {
   id: PackId;
@@ -20,6 +20,13 @@ export const PACKS: Pack[] = [
   { id: 'ipv4', name: 'IPv4', desc: 'Adresy IPv4, ARP, ICMP (ping, trace), routing statyczny, TCP i UDP.', protocols: ['ARP', 'ICMP', 'TCP', 'UDP'] },
   { id: 'ipv6', name: 'IPv6', desc: 'Adresy IPv6, link-local, NDP, SLAAC, ICMPv6, routing IPv6, TCP i UDP.', protocols: ['NDP', 'ICMP', 'TCP', 'UDP'] },
   { id: 'routing', name: 'Routing dynamiczny', desc: 'RIP v2 (RFC 2453) i OSPF v2 (RFC 2328) na routerach.', protocols: ['RIP', 'OSPF'], requires: ['ipv4'] },
+  {
+    id: 'acl',
+    name: 'Listy ACL',
+    desc: 'Filtrowanie pakietów IPv4 na routerze: listy standardowe i rozszerzone (numerowane i nazwane).',
+    protocols: [],
+    requires: ['ipv4'],
+  },
   { id: 'nat', name: 'NAT i PAT', desc: 'Translacja adresów IPv4: NAT statyczny, dynamiczny z puli i PAT (RFC 3022).', protocols: [], requires: ['ipv4'] },
   {
     id: 'transition',

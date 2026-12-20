@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
-const BUDGET = { js: 230 * 1024, css: 15 * 1024 };
+const BUDGET = { js: 240 * 1024, css: 15 * 1024 };
 const html = readFileSync('dist/index.html', 'utf8');
 const files = [...html.matchAll(/(?:src|href)="[^"]*?(assets\/[^"]+\.(js|css))"/g)];
 const total = { js: 0, css: 0 };

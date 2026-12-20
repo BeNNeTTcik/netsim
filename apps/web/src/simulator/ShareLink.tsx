@@ -2,7 +2,7 @@
 // Okno „Link do scenariusza”: nauczyciel wybiera scenariusz, stan początkowy, zadania i blokadę wyboru,
 // a symulator buduje adres (?scenario=…&variant=…&tasks&lock), który uczeń otwiera od razu we właściwym miejscu.
 import { useEffect, useId, useRef, useState } from 'react';
-import { scenarioById, type Scenario } from '@netsim/engine/scenarios';
+import { loadScenario, scenarioById, scenarioLoaded, type ScenarioMeta } from '@netsim/engine/scenarios';
 import styles from './styles.module.css';
 import { Button } from './ui/Button';
 
@@ -23,7 +23,7 @@ function shareUrl(base: string, o: ShareOptions): string {
 }
 
 interface Props {
-  scenarios: Scenario[];
+  scenarios: ScenarioMeta[];
   current: ShareOptions;
   onClose: () => void;
 }
@@ -33,7 +33,16 @@ export function ShareLink({ scenarios, current, onClose }: Props) {
   const [copied, setCopied] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
-  const variants = scenarioById(o.scenario).variants ?? [];
+  // warianty są w pliku scenariusza – inny scenariusz wczytujemy przy wyborze (import())
+  const [, setLoaded] = useState(0);
+  const variants = scenarioLoaded(o.scenario) ? (scenarioById(o.scenario).variants ?? []) : [];
+  useEffect(() => {
+    if (!scenarioLoaded(o.scenario))
+      loadScenario(o.scenario).then(
+        () => setLoaded((n) => n + 1),
+        () => {},
+      );
+  }, [o.scenario]);
   const url = shareUrl(`${window.location.origin}${window.location.pathname}`, o);
 
   useEffect(() => {

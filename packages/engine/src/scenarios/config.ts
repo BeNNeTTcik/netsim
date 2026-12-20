@@ -9,6 +9,7 @@
 //   dhcp      – Automatyczna adresacja: DHCP             (dhcp.ts)
 //   static    – Dwa routery: trasy statyczne              (static.ts)
 //   vlan      – VLAN-y: izolacja w jednym przełączniku    (vlan.ts)
+//   vlan-acl  – Router-on-a-stick, DHCP i listy ACL      (vlanAcl.ts)
 //   services  – Serwer i usługi sieciowe                  (services.ts)
 //   relay     – DHCP przez router (przekaźnik)            (relay.ts)
 //   ipv6      – IPv6: SLAAC i NDP                         (ipv6.ts)
@@ -28,4 +29,4 @@
 //
 // Konfigurację urządzeń i warianty stanu początkowego zmieniasz w pliku danego scenariusza.
 
-export const EXTRA_SCENARIOS: string[] = ['transport', 'routing-dyn', 'nat', 'usterki-hosty', 'usterki-dns', 'segmentacja'];
+export const EXTRA_SCENARIOS: string[] = ['transport', 'routing-dyn', 'nat', 'usterki-hosty', 'usterki-dns', 'segmentacja', 'vlan-acl'];

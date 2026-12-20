@@ -29,12 +29,15 @@ import {
   ipToInt,
   maskToPrefix,
   prefixToMask,
+  isVirtual,
   shortIfName,
+  vlanList,
 } from './model';
+import { formatEntry, numberedKind } from './acl';
 import type { PackId } from './packs';
 import { OsCtx, didYouMean, dotted, e, o, res, tip } from './osutil';
 
-export type SlupkiMode = 'user' | 'priv' | 'config' | 'if' | 'rip' | 'ospf' | 'dhcp' | 'vlan';
+export type SlupkiMode = 'user' | 'priv' | 'config' | 'if' | 'rip' | 'ospf' | 'dhcp' | 'vlan' | 'acl';
 
 interface PoolDraft {
   name: string;
@@ -52,6 +55,8 @@ interface State {
   range?: string[];
   pool?: PoolDraft;
   vlan?: number;
+  /** nazwa listy ACL edytowanej w trybie ip access-list */
+  acl?: string;
 }
 
 /** stan sesji terminala – tylko w pamięci (po wczytaniu projektu terminal zaczyna od trybu podstawowego) */
@@ -73,11 +78,15 @@ const SUFFIX: Record<SlupkiMode, string> = {
   ospf: '(config-router)#',
   dhcp: '(dhcp-config)#',
   vlan: '(config-vlan)#',
+  acl: '(config-ext-nacl)#',
 };
 
 export function slupkiPrompt(d: Device): string {
   const s = st(d);
-  return `${d.name}${s.mode === 'if' && s.range ? '(config-if-range)#' : SUFFIX[s.mode]}`;
+  if (s.mode === 'if' && s.range) return `${d.name}(config-if-range)#`;
+  if (s.mode === 'if' && s.iface && getIfaceExact(d, s.iface)?.parent) return `${d.name}(config-subif)#`;
+  if (s.mode === 'acl' && !d.acls?.find((a) => a.name === s.acl)?.extended) return `${d.name}(config-std-nacl)#`;
+  return `${d.name}${SUFFIX[s.mode]}`;
 }
 
 const MODE_NAME: Record<SlupkiMode, string> = {
@@ -89,6 +98,7 @@ const MODE_NAME: Record<SlupkiMode, string> = {
   ospf: 'konfiguracji OSPF (config-router)',
   dhcp: 'konfiguracji puli DHCP (dhcp-config)',
   vlan: 'konfiguracji VLAN-u (config-vlan)',
+  acl: 'konfiguracji listy ACL (config-ext-nacl / config-std-nacl)',
 };
 
 /** jak dojść do trybu – podpowiedź, gdy polecenie należy do innego trybu */
@@ -101,6 +111,7 @@ const HOW_TO: Record<SlupkiMode, string> = {
   ospf: 'router ospf 1  (w trybie config)',
   dhcp: 'ip dhcp pool <nazwa>  (w trybie config)',
   vlan: 'vlan <numer>  (w trybie config)',
+  acl: 'ip access-list extended <nazwa>  (w trybie config)',
 };
 
 // ---------- opis poleceń ----------
@@ -127,7 +138,7 @@ interface Cmd {
 const ROUTER: DeviceType[] = ['router'];
 const SWITCH: DeviceType[] = ['switch'];
 const VIEW: SlupkiMode[] = ['user', 'priv'];
-const CONFIG_ALL: SlupkiMode[] = ['config', 'if', 'rip', 'ospf', 'dhcp', 'vlan'];
+const CONFIG_ALL: SlupkiMode[] = ['config', 'if', 'rip', 'ospf', 'dhcp', 'vlan', 'acl'];
 
 const ipv4 = (s: string | undefined) => !!s && fam(s) === 4;
 const need = (what: string, syntax: string): CliLine[] => [e(`brakuje ${what}`), tip(syntax)];
@@ -176,16 +187,25 @@ function ifaceOf(x: X) {
 /** pula DHCP: po każdej zmianie – gdy są wszystkie dane – pula w symulatorze jest tworzona na nowo */
 function applyPool(x: X): CliLine[] {
   const p = x.s.pool!;
-  const missing = [!p.net && 'network', !p.gw && 'default-router', !p.from && 'range'].filter(Boolean) as string[];
+  const missing = [!p.net && 'network', !p.gw && 'default-router'].filter(Boolean) as string[];
   if (missing.length) return [o(`Pula ${p.name} czeka na: ${missing.join(', ')}.`)];
   if (x.d.pools.some((q) => q.name === p.name)) x.c.sim(`dhcp-server del ${p.name}`);
-  return sim(x, `dhcp-server add ${p.name} net ${p.net} gw ${p.gw} range ${p.from}-${p.to}${p.dns ? ` dns ${p.dns}` : ''}`);
+  // bez „range” pula obejmuje całą sieć – adresy wyłączasz przez ip dhcp excluded-address
+  const [net, pre] = p.net!.split('/');
+  const n = ipToInt(net) ?? 0;
+  const size = 2 ** (32 - Number(pre));
+  const from = p.from ?? intToIp((n + 1) >>> 0);
+  const to = p.to ?? intToIp((n + size - 2) >>> 0);
+  return sim(x, `dhcp-server add ${p.name} net ${p.net} gw ${p.gw} range ${from}-${to}${p.dns ? ` dns ${p.dns}` : ''}`);
 }
 
 function poolDraft(d: Device, name: string): PoolDraft {
   const p = d.pools.find((q) => q.name === name);
   if (!p) return { name };
-  return { name, net: cidr(p.network, p.mask), gw: p.gateway, dns: p.dns || undefined, from: p.start, to: p.end };
+  const n = ipToInt(p.network) ?? 0;
+  const size = 2 ** (32 - maskToPrefix(p.mask)!);
+  const whole = p.start === intToIp((n + 1) >>> 0) && p.end === intToIp((n + size - 2) >>> 0);
+  return { name, net: cidr(p.network, p.mask), gw: p.gateway, dns: p.dns || undefined, ...(whole ? {} : { from: p.start, to: p.end }) };
 }
 
 /** tabela w układzie wyników symulatora: nagłówek, kreski, kolumny rozdzielone dwiema spacjami */
@@ -261,7 +281,7 @@ const CMDS: Cmd[] = [
     about: 'o jeden tryb w górę (z interfejsu do config, z config do #)',
     run: (x) => {
       x.s.mode = x.s.mode === 'config' ? 'priv' : 'config';
-      x.s.iface = x.s.pool = x.s.vlan = x.s.range = undefined;
+      x.s.iface = x.s.pool = x.s.vlan = x.s.range = x.s.acl = undefined;
       return [];
     },
   },
@@ -277,7 +297,7 @@ const CMDS: Cmd[] = [
     about: 'koniec konfiguracji – powrót prosto do trybu uprzywilejowanego (#)',
     run: (x) => {
       x.s.mode = 'priv';
-      x.s.iface = x.s.pool = x.s.vlan = x.s.range = undefined;
+      x.s.iface = x.s.pool = x.s.vlan = x.s.range = x.s.acl = undefined;
       return [];
     },
   },
@@ -295,6 +315,32 @@ const CMDS: Cmd[] = [
   },
 
   // ----- podgląd -----
+  {
+    modes: VIEW,
+    words: ['show', 'access-lists'],
+    args: '[<lista>]',
+    about: 'listy ACL z regułami, licznikami trafień i interfejsami, na których działają',
+    for: ROUTER,
+    pack: 'acl',
+    run: (x) => aclLines(x, x.a[0]),
+  },
+  {
+    modes: VIEW,
+    words: ['show', 'ip', 'access-lists'],
+    args: '[<lista>]',
+    about: 'to samo co show access-lists',
+    for: ROUTER,
+    pack: 'acl',
+    run: (x) => aclLines(x, x.a[0]),
+  },
+  {
+    modes: VIEW,
+    words: ['show', 'interfaces', 'trunk'],
+    about: 'porty trunk: VLAN natywny i przepuszczane VLAN-y',
+    for: SWITCH,
+    pack: 'vlan',
+    run: (x) => sim(x, 'show trunks'),
+  },
   {
     modes: VIEW,
     words: ['show', 'running-config'],
@@ -638,13 +684,22 @@ const CMDS: Cmd[] = [
     run: (x) => (x.a[0] ? sim(x, `set hostname ${x.a[0]}`, true) : need('nazwy', 'hostname R1')),
   },
   {
-    modes: ['config', 'if'],
+    modes: ['config', 'if', 'dhcp', 'acl'],
     words: ['interface'],
     args: '<nazwa>',
     about: 'przejście do konfiguracji interfejsu: pełna nazwa albo skrót (GigabitEthernet0/1, gi0/1, g0/1, tun0)',
     run: (x) => {
       const n = x.a.join('');
-      const i = findIfaceByName(x.d, n);
+      let i = findIfaceByName(x.d, n);
+      const sub = /^(.+)\.(\d+)$/.exec(n);
+      if (!i && sub && x.d.type === 'router' && x.c.packs.vlan) {
+        const base = findIfaceByName(x.d, sub[1]);
+        if (base && !isVirtual(base)) {
+          const r = x.c.sim(`subif add ${base.name}.${Number(sub[2])}`);
+          if (r.error) return r.lines.filter((l) => l.kind === 'err');
+          i = getIfaceExact(x.d, `${base.name}.${Number(sub[2])}`);
+        }
+      }
       if (!i)
         return [
           e(n ? `urządzenie nie ma interfejsu „${n}”` : 'podaj nazwę interfejsu'),
@@ -652,7 +707,7 @@ const CMDS: Cmd[] = [
         ];
       x.s.mode = 'if';
       x.s.iface = i.name;
-      x.s.range = undefined;
+      x.s.range = x.s.pool = x.s.acl = undefined;
       return [];
     },
   },
@@ -754,7 +809,7 @@ const CMDS: Cmd[] = [
     run: (x) => sim(x, 'ospf disable'),
   },
   {
-    modes: ['config'],
+    modes: ['config', 'dhcp'],
     words: ['ip', 'dhcp', 'pool'],
     args: '<nazwa>',
     about: 'tworzy albo zmienia pulę DHCP; potem network, default-router, range, dns-server',
@@ -766,6 +821,94 @@ const CMDS: Cmd[] = [
       x.s.pool = poolDraft(x.d, x.a[0]);
       return [];
     },
+  },
+  {
+    modes: ['config'],
+    words: ['ip', 'dhcp', 'excluded-address'],
+    args: '<pierwszy adres> [<ostatni adres>]',
+    about: 'adresy, których serwer DHCP nie wyda (brama, serwery, drukarki)',
+    for: ROUTER,
+    pack: 'dhcp',
+    run: (x) =>
+      ipv4(x.a[0]) ? sim(x, `dhcp-server exclude ${x.a.slice(0, 2).join(' ')}`, true) : need('adresu', 'ip dhcp excluded-address 192.168.10.1 192.168.10.99'),
+  },
+  {
+    modes: ['config'],
+    words: ['no', 'ip', 'dhcp', 'excluded-address'],
+    args: '<pierwszy adres> [<ostatni adres>]',
+    about: 'cofa wykluczenie adresów',
+    for: ROUTER,
+    pack: 'dhcp',
+    run: (x) =>
+      ipv4(x.a[0])
+        ? sim(x, `dhcp-server include ${x.a.slice(0, 2).join(' ')}`, true)
+        : need('adresu', 'no ip dhcp excluded-address 192.168.10.1 192.168.10.99'),
+  },
+  {
+    modes: ['config'],
+    words: ['access-list'],
+    args: '<numer> permit | deny <reguła>',
+    about: 'dopisuje regułę do listy numerowanej: 1–99 standardowa (źródło), 100–199 rozszerzona (protokół, źródło, cel, port)',
+    for: ROUTER,
+    pack: 'acl',
+    run: (x) => {
+      if (!numberedKind(x.a[0] ?? ''))
+        return [e('numer listy: 1–99 (standardowa) albo 100–199 (rozszerzona)'), tip('access-list 10 permit 192.168.10.0 0.0.0.255')];
+      return x.a.length > 1 ? sim(x, `acl rule ${x.a.join(' ')}`, true) : need('reguły', `access-list ${x.a[0]} permit any`);
+    },
+  },
+  {
+    modes: ['config'],
+    words: ['no', 'access-list'],
+    args: '<numer>',
+    about: 'usuwa całą listę numerowaną',
+    for: ROUTER,
+    pack: 'acl',
+    run: (x) => (x.a[0] ? sim(x, `acl delete ${x.a[0]}`, true) : need('numeru listy', 'no access-list 101')),
+  },
+  {
+    modes: ['config', 'acl'],
+    words: ['ip', 'access-list'],
+    args: 'standard | extended <nazwa>',
+    about: 'tworzy listę nazwaną (albo otwiera istniejącą) i przechodzi do dopisywania reguł permit / deny',
+    for: ROUTER,
+    pack: 'acl',
+    run: (x) => {
+      const kind = x.a[0]?.toLowerCase();
+      if ((kind !== 'standard' && kind !== 'extended') || !x.a[1]) return need('rodzaju i nazwy listy', 'ip access-list extended VLAN10-IN');
+      const r = sim(x, `acl create ${x.a[1]} ${kind}`, true);
+      if (r.length) return r;
+      x.s.mode = 'acl';
+      x.s.acl = x.a[1];
+      return [];
+    },
+  },
+  {
+    modes: ['config'],
+    words: ['no', 'ip', 'access-list'],
+    args: 'standard | extended <nazwa>',
+    about: 'usuwa listę nazwaną',
+    for: ROUTER,
+    pack: 'acl',
+    run: (x) => (x.a[1] ? sim(x, `acl delete ${x.a[1]}`, true) : need('nazwy listy', 'no ip access-list extended VLAN10-IN')),
+  },
+  {
+    modes: ['acl'],
+    words: ['permit'],
+    args: '<reguła>',
+    about: 'reguła przepuszczająca, np. permit ip any any albo permit tcp any any established',
+    for: ROUTER,
+    pack: 'acl',
+    run: (x) => sim(x, `acl rule ${x.s.acl} permit ${x.a.join(' ')}`, true),
+  },
+  {
+    modes: ['acl'],
+    words: ['deny'],
+    args: '<reguła>',
+    about: 'reguła odrzucająca, np. deny ip 192.168.10.0 0.0.0.255 192.168.20.0 0.0.0.255',
+    for: ROUTER,
+    pack: 'acl',
+    run: (x) => sim(x, `acl rule ${x.s.acl} deny ${x.a.join(' ')}`, true),
   },
   {
     modes: ['config'],
@@ -1095,19 +1238,98 @@ const CMDS: Cmd[] = [
   {
     modes: ['if'],
     words: ['switchport', 'mode', 'access'],
-    about: 'port dostępowy – w symulatorze każdy port przełącznika tak działa, więc to tylko potwierdzenie',
+    about: 'port dostępowy: należy do jednego VLAN-u, ramki bez znacznika',
     for: SWITCH,
-    run: () => [],
+    pack: 'vlan',
+    run: (x) => sim(x, `interface ${x.s.iface} mode access`, true),
   },
   {
     modes: ['if'],
     words: ['switchport', 'mode', 'trunk'],
-    about: 'port trunk (wiele VLAN-ów, ramki ze znacznikiem 802.1Q) – symulator go nie obsługuje',
+    about: 'port trunk 802.1Q: jeden kabel niesie wiele VLAN-ów, ramki dostają znacznik z numerem VLAN-u',
     for: SWITCH,
-    run: () => [
-      e('symulator nie obsługuje portów trunk – każdy port należy do jednego VLAN-u'),
-      tip('połącz przełączniki osobnym kablem dla każdego VLAN-u (switchport access vlan <numer>)'),
-    ],
+    pack: 'vlan',
+    run: (x) => sim(x, `interface ${x.s.iface} mode trunk`, true),
+  },
+  {
+    modes: ['if'],
+    words: ['switchport', 'trunk', 'allowed', 'vlan'],
+    args: '<lista> | add <lista> | remove <lista> | all | none',
+    about: 'które VLAN-y przechodzą przez trunk, np. 10,20,30-32',
+    for: SWITCH,
+    pack: 'vlan',
+    run: (x) => (x.a.length ? sim(x, `interface ${x.s.iface} allowed ${x.a.join(' ')}`, true) : need('listy VLAN-ów', 'switchport trunk allowed vlan 10,20')),
+  },
+  {
+    modes: ['if'],
+    words: ['no', 'switchport', 'trunk', 'allowed', 'vlan'],
+    about: 'trunk znowu przepuszcza wszystkie VLAN-y',
+    for: SWITCH,
+    pack: 'vlan',
+    run: (x) => sim(x, `interface ${x.s.iface} allowed all`, true),
+  },
+  {
+    modes: ['if'],
+    words: ['switchport', 'trunk', 'native', 'vlan'],
+    args: '<numer>',
+    about: 'VLAN natywny trunku – jego ramki idą bez znacznika (na obu końcach musi być ten sam)',
+    for: SWITCH,
+    pack: 'vlan',
+    run: (x) => (x.a[0] ? sim(x, `interface ${x.s.iface} native ${x.a[0]}`, true) : need('numeru VLAN-u', 'switchport trunk native vlan 99')),
+  },
+  {
+    modes: ['if'],
+    words: ['no', 'switchport', 'trunk', 'native', 'vlan'],
+    about: 'VLAN natywny wraca do 1',
+    for: SWITCH,
+    pack: 'vlan',
+    run: (x) => sim(x, `interface ${x.s.iface} native 1`, true),
+  },
+  {
+    modes: ['if'],
+    words: ['encapsulation', 'dot1q'],
+    args: '<numer VLAN-u> [native]',
+    about: 'podinterfejs obsługuje ten VLAN: ramki wychodzą ze znacznikiem 802.1Q (native – bez znacznika)',
+    for: ROUTER,
+    pack: 'vlan',
+    run: (x) => {
+      if (!ifaceOf(x).parent) return [e('encapsulation działa na podinterfejsie, np. interface g0/1.10'), tip(`interface ${shortIfName(x.s.iface!)}.10`)];
+      return x.a[0] ? sim(x, `subif vlan ${x.s.iface} ${x.a.join(' ')}`, true) : need('numeru VLAN-u', 'encapsulation dot1Q 10');
+    },
+  },
+  {
+    modes: ['config'],
+    words: ['no', 'interface'],
+    args: '<podinterfejs>',
+    about: 'usuwa podinterfejs routera (np. g0/1.10)',
+    for: ROUTER,
+    pack: 'vlan',
+    run: (x) => {
+      const i = findIfaceByName(x.d, x.a.join(''));
+      if (!i?.parent) return [e('usunąć można tylko podinterfejs, np. no interface g0/1.10')];
+      return sim(x, `subif del ${i.name}`);
+    },
+  },
+  {
+    modes: ['if'],
+    words: ['ip', 'access-group'],
+    args: '<lista> in | out',
+    about: 'przypina listę ACL do interfejsu: in – pakiety wchodzące, out – wychodzące',
+    for: ROUTER,
+    pack: 'acl',
+    run: (x) => (x.a[0] && x.a[1] ? sim(x, `acl apply ${x.s.iface} ${x.a[0]} ${x.a[1]}`) : need('nazwy listy i kierunku', 'ip access-group 101 in')),
+  },
+  {
+    modes: ['if'],
+    words: ['no', 'ip', 'access-group'],
+    args: '[<lista>] in | out',
+    about: 'odpina listę ACL od interfejsu',
+    for: ROUTER,
+    pack: 'acl',
+    run: (x) => {
+      const dir = x.a[x.a.length - 1];
+      return dir ? sim(x, `acl unapply ${x.s.iface} ${dir}`) : need('kierunku', 'no ip access-group 101 in');
+    },
   },
   {
     modes: ['if'],
@@ -1379,7 +1601,7 @@ const CMDS: Cmd[] = [
     pack: 'dhcp',
     words: ['range'],
     args: '<pierwszy adres> <ostatni adres>',
-    about: 'zakres wydawanych adresów (uproszczenie: zamiast wykluczania adresów podajesz od razu zakres)',
+    about: 'zawęża wydawane adresy do zakresu (dodatek symulatora; bez niego pula obejmuje całą sieć minus ip dhcp excluded-address)',
     run: (x) =>
       ipv4(x.a[0]) && ipv4(x.a[1])
         ? ((x.s.pool!.from = x.a[0]), (x.s.pool!.to = x.a[1]), applyPool(x))
@@ -1397,6 +1619,19 @@ const CMDS: Cmd[] = [
     run: (x) => (x.a[0] ? sim(x, `vlan add ${x.s.vlan} name ${x.a[0]}`, true) : need('nazwy', 'name BIURO')),
   },
 ];
+
+/** show access-lists: wszystkie listy albo jedna */
+function aclLines(x: X, name?: string): CliLine[] {
+  const lines = sim(x, 'show acl');
+  if (!name) return lines;
+  const out: CliLine[] = [];
+  let on = false;
+  for (const l of lines) {
+    if (/^Lista /.test(l.text)) on = l.text.split(' ')[2] === name;
+    if (on) out.push(l);
+  }
+  return out.length ? out : [e(`nie ma listy „${name}”`)];
+}
 
 /** „g0/1 - 4, g0/6” → [GigabitEthernet0/1 … 0/4, GigabitEthernet0/6]; błąd jako tekst */
 function parseRange(d: Device, spec: string): string[] | string {
@@ -1540,20 +1775,28 @@ function runningConfig(x: X): string[] {
     for (const b of d.bindings) if (b.origin === 'static') c.push(`ip source binding ${b.mac} ${b.ip} interface ${b.port}`);
     for (const u of d.security.users) c.push(`username ${u.name} password ${u.pass}`);
   }
+  if (d.type === 'router' && p.dhcp) for (const r of d.dhcpExcluded ?? []) c.push(`ip dhcp excluded-address ${r.from}${r.to !== r.from ? ` ${r.to}` : ''}`);
   if (d.type === 'router' && p.transition)
     for (const i of d.ifaces) if (i.tunnel) c.push(`tunnel ${i.name} mode ${i.tunnel.mode} source ${i.tunnel.local} destination ${i.tunnel.remote}`);
   for (const i of d.ifaces) {
     c.push(`interface ${i.name}`);
     if (i.desc) c.push(` description ${i.desc}`);
     if (d.type === 'router') {
+      if (i.parent && i.dot1q) c.push(` encapsulation dot1Q ${i.dot1q}${i.nativeVlan ? ' native' : ''}`);
       if (p.ipv4 && hasIp(i)) c.push(` ip address ${i.ip} ${i.mask}`);
+      if (p.acl && i.aclIn) c.push(` ip access-group ${i.aclIn} in`);
+      if (p.acl && i.aclOut) c.push(` ip access-group ${i.aclOut} out`);
       if (p.ipv6) for (const a of i.ip6.filter((y) => y.origin === 'static')) c.push(` ipv6 address ${a.addr}/${a.prefix}`);
       if (p.dhcp && i.relay) c.push(` ip helper-address ${i.relay}`);
       if (p.nat && d.nat.inside.includes(i.name)) c.push(' ip nat inside');
       if (p.nat && d.nat.outside.includes(i.name)) c.push(' ip nat outside');
       if (p.routing && d.ospf?.costs[i.name]) c.push(` ip ospf cost ${d.ospf.costs[i.name]}`);
     } else {
-      if (p.vlan && i.vlan !== 1) c.push(` switchport access vlan ${i.vlan}`);
+      if (p.vlan && i.mode === 'trunk') {
+        c.push(' switchport mode trunk');
+        if (i.native) c.push(` switchport trunk native vlan ${i.native}`);
+        if (i.allowed) c.push(` switchport trunk allowed vlan ${i.allowed.length ? vlanList(i.allowed) : 'none'}`);
+      } else if (p.vlan && i.vlan !== 1) c.push(` switchport access vlan ${i.vlan}`);
       if (p.security) {
         if (i.trusted) c.push(' ip dhcp snooping trust');
         if (i.maxMac) c.push(` switchport port-security maximum ${i.maxMac} violation ${i.onViolation ?? 'drop'}`);
@@ -1583,6 +1826,11 @@ function runningConfig(x: X): string[] {
         ` range ${q.start} ${q.end}`,
         '!',
       );
+  if (p.acl)
+    for (const l of d.acls ?? []) {
+      if (numberedKind(l.name)) c.push(...l.entries.map((y) => `access-list ${l.name} ${formatEntry(y)}`), '!');
+      else c.push(`ip access-list ${l.extended ? 'extended' : 'standard'} ${l.name}`, ...l.entries.map((y) => ` ${formatEntry(y)}`), '!');
+    }
   if (p.nat) {
     for (const s of d.nat.statics) c.push(`ip nat inside source static ${s.local} ${s.global}`);
     for (const q of d.nat.pools) c.push(`ip nat pool ${q.name} ${q.from} ${q.to}`);
@@ -1693,17 +1941,20 @@ export function slupkiComplete(d: Device, packs: OsCtx['packs'], line: string): 
 
 /** opis wszystkich poleceń Słupków dla danego typu urządzenia – dla dokumentacji i panelu pomocy */
 export function slupkiDocs(type: DeviceType, packs: OsCtx['packs']) {
-  return (Object.keys(MODE_NAME) as SlupkiMode[])
-    .map((mode) => ({
-      mode,
-      name: MODE_NAME[mode],
-      prompt: SUFFIX[mode],
-      cmds: CMDS.filter((c) => c.modes.includes(mode) && avail({ type } as Device, { packs } as OsCtx, c)).map((c) => ({
-        syntax: syntaxOf(c),
-        about: c.about,
-      })),
-    }))
-    .filter((m) => m.cmds.some((c) => c.syntax !== 'exit' && c.syntax !== 'end'));
+  return (
+    (Object.keys(MODE_NAME) as SlupkiMode[])
+      .map((mode) => ({
+        mode,
+        name: MODE_NAME[mode],
+        prompt: SUFFIX[mode],
+        cmds: CMDS.filter((c) => c.modes.includes(mode) && avail({ type } as Device, { packs } as OsCtx, c)).map((c) => ({
+          syntax: syntaxOf(c),
+          about: c.about,
+        })),
+      }))
+      // tryb jest na tym urządzeniu, jeśli ma własne polecenia (nie tylko wyjście i przejście do interfejsu)
+      .filter((m) => m.cmds.some((c) => c.syntax !== 'exit' && c.syntax !== 'end' && !c.syntax.startsWith('interface ')))
+  );
 }
 
 // ---------- czynność z okna → polecenia Słupków ----------
@@ -1729,6 +1980,9 @@ export function simToSlupki(d: Device, line: string): string | null {
   switch (v) {
     case 'set':
       return a === 'hostname' ? conf(`hostname ${b}`) : null;
+    case 'ports':
+      // rodzaj i liczba portów to wyposażenie urządzenia (moduły), a nie polecenie
+      return '';
     case 'interface':
       if (b === 'up') return iface(a, 'no shutdown');
       if (b === 'down') return iface(a, 'shutdown');

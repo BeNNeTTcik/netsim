@@ -1,6 +1,6 @@
 // © 2026 Mateusz Dampc. Wszelkie prawa zastrzeżone. Szczegóły: plik LICENSE.
 // Rejestr scenariuszy i budowanie sieci z ich opisu.
-// Nowy scenariusz: utwórz plik w tym folderze (wzór: dhcp.ts), zaimportuj go poniżej i dopisz do SCENARIOS.
+// Nowy scenariusz: utwórz plik w tym folderze (wzór: dhcp.ts) i dopisz go do ENTRIES (id, nazwy, poziom, import()).
 
 import { runCommand, CliActions } from '../cli';
 import { Device, Network, connect, createDevice, emptyNetwork } from '../model';
@@ -10,53 +10,111 @@ import { startFtp, startHttp, startMailCheck, startMailSend, startPrint } from '
 import { newNote } from '../noteData';
 import type { Scenario, Task, Variant } from './types';
 
-import lan from './lan';
-import routing from './routing';
-import dhcp from './dhcp';
-import staticRoutes from './static';
-import vlan from './vlan';
-import services from './services';
-import relay from './relay';
-import ipv6 from './ipv6';
-import dual from './dual';
-import tunnel from './tunnel';
-import nat64 from './nat64';
-import security from './security';
-import transport from './transport';
-import routingDyn from './routingDyn';
-import nat from './nat';
-import usterkiHosty from './usterkiHosty';
-import usterkiDns from './usterkiDns';
-import segmentacja from './segmentacja';
-import empty from './empty';
-
 export type { Task, Scenario, Variant } from './types';
 export { EXTRA_SCENARIOS } from './config';
 
-/** kolejność na pasku („Pusty projekt” na końcu) */
-export const SCENARIOS: Scenario[] = [
-  lan,
-  routing,
-  dhcp,
-  staticRoutes,
-  vlan,
-  services,
-  relay,
-  ipv6,
-  dual,
-  transport,
-  routingDyn,
-  nat,
-  usterkiHosty,
-  usterkiDns,
-  tunnel,
-  nat64,
-  security,
-  segmentacja,
-  empty,
+/** dane scenariusza potrzebne przed wczytaniem jego pliku: pasek „Scenariusz” i link do scenariusza */
+export interface ScenarioMeta {
+  id: string;
+  short: string;
+  title: string;
+  level: Scenario['level'];
+  base?: boolean;
+}
+
+type Entry = ScenarioMeta & { load: () => Promise<{ default: Scenario }> };
+
+/**
+ * Rejestr scenariuszy w kolejności na pasku („Pusty projekt” na końcu).
+ * Treść scenariusza (urządzenia, warianty, zadania) wczytuje się przez import() dopiero przy otwarciu,
+ * więc nie zwiększa paczki startowej. Nazwy i poziom muszą być takie jak w pliku scenariusza (pilnuje scenarios.test.ts).
+ */
+const ENTRIES: Entry[] = [
+  { id: 'lan', short: 'LAN i ARP', title: 'Sieć lokalna: ARP i ping', level: 'podstawowy', base: true, load: () => import('./lan') },
+  { id: 'routing', short: 'Router', title: 'Dwie sieci i router', level: 'podstawowy', base: true, load: () => import('./routing') },
+  { id: 'dhcp', short: 'DHCP', title: 'Automatyczna adresacja: DHCP', level: 'średni', load: () => import('./dhcp') },
+  { id: 'static', short: 'Trasy statyczne', title: 'Dwa routery: trasy statyczne', level: 'średni', load: () => import('./static') },
+  { id: 'vlan', short: 'VLAN', title: 'VLAN-y: izolacja w jednym przełączniku', level: 'zaawansowany', load: () => import('./vlan') },
+  { id: 'vlan-acl', short: 'VLAN + ACL', title: 'Router-on-a-stick, DHCP i listy ACL', level: 'zaawansowany', load: () => import('./vlanAcl') },
+  { id: 'services', short: 'Usługi', title: 'Serwer i usługi sieciowe', level: 'średni', load: () => import('./services') },
+  { id: 'relay', short: 'DHCP relay', title: 'DHCP przez router (przekaźnik)', level: 'zaawansowany', load: () => import('./relay') },
+  { id: 'ipv6', short: 'IPv6', title: 'IPv6: SLAAC i NDP', level: 'średni', load: () => import('./ipv6') },
+  { id: 'dual', short: 'Dual stack', title: 'Dual stack: IPv4 i IPv6 razem', level: 'zaawansowany', load: () => import('./dual') },
+  { id: 'transport', short: 'TCP i UDP', title: 'Transport: TCP i UDP', level: 'średni', load: () => import('./transport') },
+  {
+    id: 'routing-dyn',
+    short: 'Routing: statyczny, RIP, OSPF',
+    title: 'Routing statyczny i dynamiczny: RIP i OSPF',
+    level: 'średni',
+    load: () => import('./routingDyn'),
+  },
+  { id: 'nat', short: 'NAT i PAT', title: 'Translacja adresów: NAT statyczny, dynamiczny i PAT', level: 'średni', load: () => import('./nat') },
+  {
+    id: 'usterki-hosty',
+    short: 'Usterki: komputery',
+    title: 'Rozwiązywanie problemów: konfiguracja komputerów',
+    level: 'średni',
+    load: () => import('./usterkiHosty'),
+  },
+  {
+    id: 'usterki-dns',
+    short: 'Usterki: DNS',
+    title: 'Rozwiązywanie problemów: nazwy się nie rozwiązują (DNS)',
+    level: 'średni',
+    load: () => import('./usterkiDns'),
+  },
+  { id: 'tunnel', short: 'Tunel 6in4', title: 'Tunelowanie: IPv6 przez sieć IPv4 (6in4)', level: 'zaawansowany', load: () => import('./tunnel') },
+  { id: 'nat64', short: 'NAT64 + DNS64', title: 'Translacja: NAT64 z DNS64', level: 'zaawansowany', load: () => import('./nat64') },
+  { id: 'security', short: 'Bezpieczeństwo', title: 'Bezpieczeństwo w sieci lokalnej', level: 'zaawansowany', load: () => import('./security') },
+  {
+    id: 'segmentacja',
+    short: 'Segmentacja fizyczna',
+    title: 'Segmentacja sieci szkolnej – Etap 1: segmentacja fizyczna',
+    level: 'podstawowy',
+    load: () => import('./segmentacja'),
+  },
+  { id: 'empty', short: 'Pusty projekt', title: 'Pusty projekt', level: 'podstawowy', base: true, load: () => import('./empty') },
 ];
 
-export const scenarioById = (id: string) => SCENARIOS.find((s) => s.id === id) ?? SCENARIOS[0];
+/** lista scenariuszy (bez treści) w kolejności na pasku */
+export const SCENARIO_LIST: ScenarioMeta[] = ENTRIES.map(({ load: _load, ...m }) => m);
+
+/** identyfikator istniejącego scenariusza: nieznany zamienia się na pierwszy z listy */
+export const resolveScenarioId = (id: string) => (ENTRIES.some((e) => e.id === id) ? id : ENTRIES[0].id);
+
+const LOADED = new Map<string, Scenario>();
+const PENDING = new Map<string, Promise<Scenario>>();
+
+/** wczytuje plik scenariusza (raz; kolejne wywołania zwracają ten sam wynik) */
+export function loadScenario(id: string): Promise<Scenario> {
+  const e = ENTRIES.find((x) => x.id === resolveScenarioId(id))!;
+  const done = LOADED.get(e.id);
+  if (done) return Promise.resolve(done);
+  let p = PENDING.get(e.id);
+  if (!p) {
+    p = e.load().then((m) => {
+      LOADED.set(e.id, m.default);
+      PENDING.delete(e.id);
+      return m.default;
+    });
+    p.catch(() => PENDING.delete(e.id));
+    PENDING.set(e.id, p);
+  }
+  return p;
+}
+
+/** wczytuje wszystkie scenariusze (testy, link do scenariusza); wynik w kolejności na pasku */
+export const loadAllScenarios = (): Promise<Scenario[]> => Promise.all(ENTRIES.map((e) => loadScenario(e.id)));
+
+/** czy plik scenariusza jest już wczytany */
+export const scenarioLoaded = (id: string) => LOADED.has(resolveScenarioId(id));
+
+/** wczytany scenariusz; nieznany identyfikator – pierwszy z listy. Najpierw trzeba wywołać loadScenario(). */
+export function scenarioById(id: string): Scenario {
+  const sc = LOADED.get(resolveScenarioId(id));
+  if (!sc) throw new Error(`scenariusz „${id}” nie jest wczytany – najpierw loadScenario()`);
+  return sc;
+}
 
 /** wariant scenariusza: podany (jeśli istnieje), w przeciwnym razie `start`, a w ostateczności pierwszy */
 export function variantOf(sc: Scenario, id?: string): Variant | undefined {
@@ -180,9 +238,9 @@ export function buildScenario(id: string, variant?: string): Network {
 
 /**
  * Scenariusze widoczne na pasku: bazowe + wskazane w `extra` (oraz `current`, jeśli strona otwiera ukryty scenariusz).
- * Kolejność zawsze jak w SCENARIOS.
+ * Kolejność zawsze jak w SCENARIO_LIST.
  */
-export function visibleScenarios(extra: readonly string[], current?: string): Scenario[] {
+export function visibleScenarios(extra: readonly string[], current?: string): ScenarioMeta[] {
   const want = new Set([...extra, ...(current ? [current] : [])]);
-  return SCENARIOS.filter((s) => s.base || want.has(s.id));
+  return SCENARIO_LIST.filter((s) => s.base || want.has(s.id));
 }

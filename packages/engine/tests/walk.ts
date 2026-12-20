@@ -7,13 +7,15 @@
 // „R1(config-if)# no shutdown” – przejście sprawdza, że terminal jest w tym trybie; „URZĄDZENIE@ polecenie” – okno
 // urządzenia (polecenie symulatora),
 // „!kabel A:if B:if”, „!usun-kabel A B”, „!router NAZWA” – czynności myszką na schemacie, {MAC:NAZWA} – adres MAC karty.
-import { SCENARIOS, buildScenarioChecked, scenarioById, tasksOf } from '../src/scenarios';
+import { buildScenarioChecked, loadAllScenarios, scenarioById, tasksOf } from '../src/scenarios';
 import { Sim, SimEvent } from '../src/engine';
-import { runCommand, prompt, CliActions } from '../src/cli';
+import { runCommand, prompt, CliActions, loadTerminals } from '../src/cli';
 import { startFtp, startHttp, startMailCheck, startMailSend, startPrint } from '../src/apps';
 import { packSet } from '../src/packs';
 import { isSlupki } from '../src/slupki';
 import { connect, createDevice } from '../src/model';
+
+await Promise.all([loadAllScenarios(), loadTerminals()]);
 
 const VERBOSE = process.argv.includes('-v');
 let fails = 0;
@@ -180,6 +182,63 @@ walk('vlan', 'bez-vlan', [
   'SW1(config-if)# end',
   'SW1# show vlan',
   'PC1> ping 192.168.1.12 -n 1',
+]);
+walk('vlan-acl', 'vlany', [
+  'SW1> enable',
+  'SW1# configure terminal',
+  'SW1(config)# interface g0/7',
+  'SW1(config-if)# switchport mode trunk',
+  'SW1(config-if)# switchport trunk allowed vlan 10,20',
+  'SW1(config-if)# interface g0/8',
+  'SW1(config-if)# switchport mode trunk',
+  'SW1(config-if)# switchport trunk allowed vlan 10,20',
+  'SW1(config-if)# end',
+  'SW2> enable',
+  'SW2# conf t',
+  'SW2(config)# int g0/7',
+  'SW2(config-if)# sw mode trunk',
+  'SW2(config-if)# sw trunk allowed vlan 10,20',
+  'SW2(config-if)# end',
+  'SW2# show interfaces trunk',
+  'R1> enable',
+  'R1# configure terminal',
+  'R1(config)# interface g0/0',
+  'R1(config-if)# no shutdown',
+  'R1(config-if)# interface g0/0.10',
+  'R1(config-subif)# encapsulation dot1Q 10',
+  'R1(config-subif)# ip address 192.168.10.1 255.255.255.0',
+  'R1(config-subif)# interface g0/0.20',
+  'R1(config-subif)# encapsulation dot1Q 20',
+  'R1(config-subif)# ip address 192.168.20.1 255.255.255.0',
+  'R1(config-subif)# exit',
+  'R1(config)# ip dhcp excluded-address 192.168.10.1 192.168.10.99',
+  'R1(config)# ip dhcp excluded-address 192.168.10.200 192.168.10.254',
+  'R1(config)# ip dhcp excluded-address 192.168.20.1 192.168.20.99',
+  'R1(config)# ip dhcp excluded-address 192.168.20.200 192.168.20.254',
+  'R1(config)# ip dhcp pool BIURO',
+  'R1(dhcp-config)# network 192.168.10.0 255.255.255.0',
+  'R1(dhcp-config)# default-router 192.168.10.1',
+  'R1(dhcp-config)# ip dhcp pool GOSCIE',
+  'R1(dhcp-config)# network 192.168.20.0 255.255.255.0',
+  'R1(dhcp-config)# default-router 192.168.20.1',
+  'R1(dhcp-config)# end',
+  'PC1> ipconfig /renew',
+  'PC2> ipconfig /renew',
+  'PC3> ipconfig /renew',
+  'PC4> ipconfig /renew',
+  'PC1> ping 192.168.20.101 -n 1',
+  'R1# configure terminal',
+  'R1(config)# ip access-list extended GOSCIE-IN',
+  'R1(config-ext-nacl)# permit icmp 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255 echo-reply',
+  'R1(config-ext-nacl)# deny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255',
+  'R1(config-ext-nacl)# permit ip any any',
+  'R1(config-ext-nacl)# interface g0/0.20',
+  'R1(config-subif)# ip access-group GOSCIE-IN in',
+  'R1(config-subif)# end',
+  'PC4> ping 192.168.10.100 -n 1',
+  'PC1> ping 192.168.20.101 -n 1',
+  'R1# show access-lists',
+  'R1# show running-config',
 ]);
 walk('services', 'bez-adresow', [
   'PC1> ipconfig /renew',
@@ -508,6 +567,5 @@ walk('segmentacja', 'start', [
   'PC-U1.1> ping 192.168.1.149 -n 1',
   'PC-U1.1> curl http://192.168.1.178/',
 ]);
-void SCENARIOS;
 console.log(`\n${fails ? `NIEPOWODZENIA: ${fails}` : 'wszystko OK'}`);
 process.exitCode = fails ? 1 : 0;

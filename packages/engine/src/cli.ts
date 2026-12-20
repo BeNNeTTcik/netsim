@@ -46,15 +46,58 @@ import {
   setLayout,
   shortIfName,
   addressesOf,
+  Iface,
+  getIface,
+  isVirtual,
+  parseVlanList,
+  vlanList,
 } from './model';
+import { formatEntry, numberedKind, parseEntry } from './acl';
 import { ALL_PACKS, PackId, PackSet, serviceEnabled } from './packs';
 import { mixed4 } from './ipv6';
 import { fmtClock, EPOCH } from './engine';
-import { OS_DOCS, OS_LABEL, SHARED_VERBS, osPrompt, osUnknown, runOsCommand } from './oscli';
-import { isSlupki, runSlupki, slupkiComplete, slupkiPrompt } from './slupki';
-import { BANNER } from './osutil';
-import { completePath } from './linuxfs';
-import { saveEdited } from './ostools';
+import type * as OsCli from './oscli';
+import type * as Slupki from './slupki';
+import type * as OsTools from './ostools';
+import type * as LinuxFs from './linuxfs';
+import { BANNER, OS_LABEL } from './osutil';
+
+/**
+ * Terminale systemów (Okienka, Pingwinek, Słupki) to osobny moduł (terminals.ts), ładowany przez import()
+ * dopiero przy pierwszym oknie urządzenia – nie zwiększa paczki startowej. Polecenia symulatora (okna, scenariusze)
+ * działają bez niego; przed wczytaniem terminal pokazuje prosty znak zachęty.
+ */
+export interface Terminals {
+  OS_DOCS: typeof OsCli.OS_DOCS;
+  SHARED_VERBS: typeof OsCli.SHARED_VERBS;
+  osPrompt: typeof OsCli.osPrompt;
+  osUnknown: typeof OsCli.osUnknown;
+  runOsCommand: typeof OsCli.runOsCommand;
+  runSlupki: typeof Slupki.runSlupki;
+  slupkiComplete: typeof Slupki.slupkiComplete;
+  slupkiPrompt: typeof Slupki.slupkiPrompt;
+  completePath: typeof LinuxFs.completePath;
+  saveEdited: typeof OsTools.saveEdited;
+  simToOs: typeof OsTools.simToOs;
+}
+let TERM: Terminals | null = null;
+
+/** wywołuje terminals.ts przy wczytaniu */
+export function setTerminals(t: Terminals) {
+  TERM = t;
+}
+
+/** wczytuje terminale systemów (raz) */
+export const loadTerminals = () => import('./terminals');
+
+/** odpowiednik polecenia symulatora w składni systemu urządzenia (null – brak albo terminale niewczytane) */
+export const osEquivalent = (d: Device, line: string) => TERM?.simToOs(d, line) ?? null;
+
+const isSlupki = (d: Device) => d.type === 'router' || d.type === 'switch';
+const NOT_READY: CliResult = {
+  error: true,
+  lines: [{ text: 'Terminal jeszcze się wczytuje – spróbuj za chwilę.', kind: 'hint' }],
+};
 
 /** Pingwinek: polecenia, których argument Tab uzupełnia ścieżką (katalog kończy się „/”, bez spacji) */
 const PATH_VERBS = new Set(['cd', 'ls', 'cat', 'rm', 'nano']);
@@ -114,7 +157,8 @@ const fail = (text: string, hint?: string): CliResult => ({
 const ok = (...t: string[]): CliResult => ({ lines: out(...t) });
 
 export function prompt(d: Device): string {
-  return isSlupki(d) ? slupkiPrompt(d) : osPrompt(d);
+  if (!TERM) return `${d.name}>`;
+  return isSlupki(d) ? TERM.slupkiPrompt(d) : TERM.osPrompt(d);
 }
 
 // ---------- opis poleceń (z niego powstaje też pomoc) ----------
@@ -161,11 +205,46 @@ export const COMMANDS: CmdDoc[] = [
     syntax: [
       'interface <if> up | down',
       'interface <port> vlan <id>   (przełącznik, pakiet VLAN)',
+      'interface <port> mode access | trunk   (przełącznik, pakiet VLAN)',
+      'interface <port> allowed <lista> | all | add <lista> | remove <lista>   (trunk)',
+      'interface <port> native <id>   (trunk)',
       'interface <if> loss <0–100>   (pakiet TCP i UDP)',
       'interface <if> description [<tekst>]',
     ],
-    text: 'Włącza/wyłącza interfejs, przypisuje port przełącznika do VLAN-u, ustawia utratę ramek (%) na podłączonym kablu albo opis portu (bez tekstu – usuwa opis).',
-    examples: ['interface GigabitEthernet0/0 up', 'interface GigabitEthernet0/3 vlan 10'],
+    text: 'Włącza/wyłącza interfejs, przypisuje port przełącznika do VLAN-u albo robi z niego trunk 802.1Q (ramki wielu VLAN-ów ze znacznikiem), ustawia utratę ramek (%) na podłączonym kablu albo opis portu (bez tekstu – usuwa opis).',
+    examples: [
+      'interface GigabitEthernet0/0 up',
+      'interface GigabitEthernet0/3 vlan 10',
+      'interface GigabitEthernet0/24 mode trunk',
+      'interface GigabitEthernet0/24 allowed 10,20,30',
+    ],
+  },
+  {
+    verb: 'subif',
+    for: ['router'],
+    pack: 'vlan',
+    syntax: ['subif add <port>.<numer> [vlan <id> [native]]', 'subif vlan <podinterfejs> <id> [native]', 'subif del <podinterfejs>'],
+    text: 'Podinterfejs routera (router-on-a-stick): jeden kabel do portu trunk przełącznika, osobny podinterfejs z adresem IP dla każdego VLAN-u. Ramki VLAN-u wychodzą ze znacznikiem 802.1Q, a native – bez znacznika.',
+    examples: ['subif add GigabitEthernet0/1.10 vlan 10', 'ip add 192.168.10.1/24 dev GigabitEthernet0/1.10'],
+  },
+  {
+    verb: 'acl',
+    for: ['router'],
+    pack: 'acl',
+    syntax: [
+      'acl create <nazwa> standard | extended',
+      'acl rule <nazwa> permit | deny <reguła>',
+      'acl delete <nazwa>',
+      'acl apply <if> <nazwa> in | out',
+      'acl unapply <if> in | out',
+    ],
+    text: 'Listy dostępu: reguły sprawdzane po kolei, pierwsza pasująca decyduje, na końcu niewidoczne deny any. Lista standardowa sprawdza tylko źródło, rozszerzona – protokół, źródło, cel, porty i typ ICMP. Uproszczenie: tylko IPv4, bez filtrowania DHCP, RIP i OSPF.',
+    examples: [
+      'acl create 101 extended',
+      'acl rule 101 deny icmp 192.168.10.0 0.0.0.255 192.168.20.0 0.0.0.255 echo',
+      'acl rule 101 permit ip any any',
+      'acl apply GigabitEthernet0/1.10 101 in',
+    ],
   },
   {
     verb: 'ip',
@@ -195,8 +274,13 @@ export const COMMANDS: CmdDoc[] = [
     verb: 'dhcp-server',
     for: ['router', 'server'],
     pack: 'dhcp',
-    syntax: ['dhcp-server add <nazwa> net <sieć>/<prefiks> gw <brama> range <od>-<do> [dns <serwer>]', 'dhcp-server del <nazwa>'],
-    text: 'Pula serwera DHCP (RFC 2131). Opcja dns przekazuje klientom adres serwera DNS.',
+    syntax: [
+      'dhcp-server add <nazwa> net <sieć>/<prefiks> gw <brama> range <od>-<do> [dns <serwer>]',
+      'dhcp-server del <nazwa>',
+      'dhcp-server exclude <od> [<do>]',
+      'dhcp-server include <od> [<do>]',
+    ],
+    text: 'Pula serwera DHCP (RFC 2131). Opcja dns przekazuje klientom adres serwera DNS. exclude – adresy, których serwer nie wydaje (np. brama, serwery), include – cofa wykluczenie.',
     examples: ['dhcp-server add LAN net 192.168.1.0/24 gw 192.168.1.1 range 192.168.1.100-192.168.1.150 dns 192.168.1.10'],
   },
   {
@@ -519,7 +603,8 @@ function simCommandsFor(d: Device, packs: PackSet) {
 /** polecenia widoczne dla użytkownika: w trybie Windows / Linux – polecenia systemu i wspólne narzędzia symulatora */
 export function commandsFor(d: Device, packs: PackSet) {
   const os = d.os === 'windows' || d.os === 'linux' ? d.os : null;
-  if (!os || (d.type !== 'pc' && d.type !== 'server')) return simCommandsFor(d, packs);
+  if (!os || (d.type !== 'pc' && d.type !== 'server') || !TERM) return simCommandsFor(d, packs);
+  const { OS_DOCS, SHARED_VERBS } = TERM;
   const own = OS_DOCS[os].filter((c) => c.for.includes(d.type) && packOk(c, packs));
   const shared = simCommandsFor(d, packs).filter((c) => SHARED_VERBS.has(c.verb) && !own.some((x) => x.verb === c.verb));
   return [...own, ...shared];
@@ -620,9 +705,15 @@ function showInterfaces(net: Network, d: Device, packs: PackSet): string[] {
     const pd = p && getDev(net, p.dev);
     const addrs = sw ? ['-'] : [...(packs.ipv4 && hasIp(i) ? [cidr(i.ip, i.mask)] : []), ...(packs.ipv6 ? i.ip6.map((a) => `${a.addr}/${a.prefix}`) : [])];
     const loss = linkAt(net, d.id, i.name)?.loss;
-    const peerTxt = i.tunnel ? `tunel ${i.tunnel.mode} → ${i.tunnel.remote}` : pd ? `${pd.name} ${p!.iface}${loss ? ` · utrata ${loss}%` : ''}` : '-';
+    const peerTxt = i.tunnel
+      ? `tunel ${i.tunnel.mode} → ${i.tunnel.remote}`
+      : i.parent
+        ? `podinterfejs ${i.parent}, VLAN ${i.dot1q ?? '?'}${i.nativeVlan ? ' natywny' : ''}`
+        : pd
+          ? `${pd.name} ${p!.iface}${loss ? ` · utrata ${loss}%` : ''}`
+          : '-';
     const st = i.errDisabled ? 'wyłączony (naruszenie)' : STATUS_LABEL[ifaceStatus(net, d, i)];
-    rows.push([i.name, st, addrs[0] ?? '-', i.tunnel ? '-' : i.mac, ...(sw && packs.vlan ? [String(i.vlan)] : []), peerTxt]);
+    rows.push([i.name, st, addrs[0] ?? '-', i.tunnel ? '-' : i.mac, ...(sw && packs.vlan ? [i.mode === 'trunk' ? 'trunk' : String(i.vlan)] : []), peerTxt]);
     for (const a of addrs.slice(1)) rows.push(['', '', a, '', ...(sw && packs.vlan ? [''] : []), '']);
   }
   return table(['Interfejs', 'Stan', 'Adres', 'MAC', ...(sw && packs.vlan ? ['VLAN'] : []), 'Połączony z'], rows);
@@ -667,6 +758,11 @@ function configBody(d: Device, packs: PackSet): string[] {
     for (const i of d.ifaces) {
       if (i.desc) c.push(`interface ${i.name} description ${i.desc}`);
       if (packs.vlan && i.vlan !== 1) c.push(`interface ${i.name} vlan ${i.vlan}`);
+      if (packs.vlan && i.mode === 'trunk') {
+        c.push(`interface ${i.name} mode trunk`);
+        if (i.allowed) c.push(`interface ${i.name} allowed ${i.allowed.length ? vlanList(i.allowed) : 'none'}`);
+        if (i.native) c.push(`interface ${i.name} native ${i.native}`);
+      }
       if (!i.up && !i.errDisabled) c.push(`interface ${i.name} down`);
     }
     if (packs.security) {
@@ -687,6 +783,7 @@ function configBody(d: Device, packs: PackSet): string[] {
   const dyn = d.type !== 'router' && d.dhcp;
   for (const i of d.ifaces) {
     if (i.tunnel) c.push(`tunnel add ${i.name} mode ${i.tunnel.mode} local ${i.tunnel.local} remote ${i.tunnel.remote}`);
+    if (i.parent) c.push(`subif add ${i.name}${i.dot1q ? ` vlan ${i.dot1q}${i.nativeVlan ? ' native' : ''}` : ''}`);
     c.push(`interface ${i.name} ${i.up ? 'up' : 'down'}`);
     if (i.desc) c.push(`interface ${i.name} description ${i.desc}`);
     if (packs.ipv4 && hasIp(i) && !dyn) c.push(`ip add ${cidr(i.ip, i.mask)} dev ${i.name}`);
@@ -694,6 +791,16 @@ function configBody(d: Device, packs: PackSet): string[] {
     if (packs.dhcp && i.relay) c.push(`dhcp-relay set dev ${i.name} server ${i.relay}`);
   }
   if (d.type === 'router') {
+    if (packs.acl) {
+      for (const l of d.acls ?? []) {
+        c.push(`acl create ${l.name} ${l.extended ? 'extended' : 'standard'}`);
+        for (const e of l.entries) c.push(`acl rule ${l.name} ${formatEntry(e)}`);
+      }
+      for (const i of d.ifaces) {
+        if (i.aclIn) c.push(`acl apply ${i.name} ${i.aclIn} in`);
+        if (i.aclOut) c.push(`acl apply ${i.name} ${i.aclOut} out`);
+      }
+    }
     for (const r of d.routes)
       if (fam(r.nextHop) === 4 ? packs.ipv4 : packs.ipv6) c.push(`route add ${r.prefix === 0 ? 'default' : `${r.network}/${r.prefix}`} via ${r.nextHop}`);
     if (packs.transition && d.nat64) c.push(`nat64 enable prefix ${d.nat64.prefix}/${d.nat64.len} pool ${d.nat64.pool}`);
@@ -720,6 +827,7 @@ function configBody(d: Device, packs: PackSet): string[] {
     if (packs.dns) for (const h of d.hosts) c.push(`hosts add ${h.name} ${h.ip}`);
     if (d.type === 'pc' && (d.os === 'windows' || d.os === 'linux')) c.push(`os ${OS_MODE_WORD[d.os]}`);
   }
+  if (packs.dhcp) for (const r of d.dhcpExcluded ?? []) c.push(`dhcp-server exclude ${r.from}${r.to !== r.from ? ` ${r.to}` : ''}`);
   if (packs.dhcp)
     for (const p of d.pools)
       c.push(`dhcp-server add ${p.name} net ${cidr(p.network, p.mask)} gw ${p.gateway} range ${p.start}-${p.end}${p.dns ? ` dns ${p.dns}` : ''}`);
@@ -747,7 +855,8 @@ function showTopics(d: Device, packs: PackSet): string[] {
     ...(l3 ? ['ip', 'routes', 'clock'] : ['mac']),
     ...(l3 && packs.ipv4 ? ['arp'] : []),
     ...(l3 && packs.ipv6 ? ['neighbors'] : []),
-    ...(!l3 && packs.vlan ? ['vlans'] : []),
+    ...(!l3 && packs.vlan ? ['vlans', 'trunks'] : []),
+    ...(d.type === 'router' && packs.acl ? ['acl'] : []),
     ...(packs.dhcp && d.type !== 'switch' ? ['dhcp'] : []),
     ...(packs.dns && l3 ? ['dns'] : []),
     ...(d.type === 'server' ? ['services'] : []),
@@ -826,6 +935,18 @@ function show(net: Network, d: Device, args: string[], packs: PackSet): CliResul
             )
           : ['(tablica MAC jest pusta)']),
       );
+    case 'trunks': {
+      const tr = d.ifaces.filter((i) => i.mode === 'trunk');
+      if (!tr.length) return ok('(brak portów trunk – każdy port jest dostępowy)');
+      return ok(
+        ...table(
+          ['Port', 'Stan', 'VLAN natywny', 'Dozwolone VLAN-y'],
+          tr.map((i) => [i.name, STATUS_LABEL[ifaceStatus(net, d, i)], String(i.native ?? 1), i.allowed ? vlanList(i.allowed) || '(żaden)' : '1-4094']),
+        ),
+      );
+    }
+    case 'acl':
+      return ok(...showAcls(d));
     case 'vlans':
       return ok(
         ...table(
@@ -834,7 +955,7 @@ function show(net: Network, d: Device, args: string[], packs: PackSet): CliResul
             String(v.id),
             v.name,
             d.ifaces
-              .filter((i) => i.vlan === v.id)
+              .filter((i) => i.mode !== 'trunk' && i.vlan === v.id)
               .map((i) => i.name)
               .join(', ') || '-',
           ]),
@@ -1022,7 +1143,11 @@ function show(net: Network, d: Device, args: string[], packs: PackSet): CliResul
 function cmdInterface(net: Network, d: Device, a: string[], packs: PackSet): CliResult {
   const i = findIface(d, a[0]);
   if (!i) return fail(`nie ma interfejsu „${a[0] ?? ''}”`, `Interfejsy: ${d.ifaces.map((x) => x.name).join(', ')}`);
-  const acts = [...(d.type === 'switch' && packs.vlan ? ['up', 'down', 'vlan'] : ['up', 'down']), ...(packs.transport ? ['loss'] : []), 'description'];
+  const acts = [
+    ...(d.type === 'switch' && packs.vlan ? ['up', 'down', 'vlan', 'mode', 'allowed', 'native'] : ['up', 'down']),
+    ...(packs.transport ? ['loss'] : []),
+    'description',
+  ];
   const act = pick(a[1], acts);
   if (!act || act === 'ambiguous') return fail('brak akcji', `interface ${i.name} ${acts.join(' | ')}`);
   if (act === 'description') {
@@ -1039,6 +1164,42 @@ function cmdInterface(net: Network, d: Device, a: string[], packs: PackSet): Cli
     l.loss = Math.round(pct) || undefined;
     return ok(l.loss ? `Kabel na ${i.name}: ginie średnio ${l.loss}% ramek (w obie strony).` : `Kabel na ${i.name}: bez strat.`);
   }
+  if (act === 'mode') {
+    const m = pick(a[2], ['access', 'trunk']);
+    if (!m || m === 'ambiguous') return fail('tryb portu: access albo trunk', `interface ${i.name} mode trunk`);
+    if (m === 'access') {
+      i.mode = undefined;
+      i.allowed = undefined;
+      i.native = undefined;
+      return ok(`${i.name}: port dostępowy w VLAN ${i.vlan}`);
+    }
+    i.mode = 'trunk';
+    return ok(`${i.name}: trunk 802.1Q – VLAN-y: ${i.allowed ? vlanList(i.allowed) : 'wszystkie'}, natywny ${i.native ?? 1}`);
+  }
+  if (act === 'allowed' || act === 'native') {
+    if (i.mode !== 'trunk') return fail(`${i.name} nie jest trunkiem`, `najpierw: interface ${i.name} mode trunk`);
+    if (act === 'native') {
+      const id = Number(a[2]);
+      if (!Number.isInteger(id) || id < 1 || id > 4094) return fail('numer VLAN musi być z zakresu 1–4094');
+      i.native = id === 1 ? undefined : id;
+      return ok(`${i.name}: VLAN natywny ${id} (jego ramki idą trunkiem bez znacznika)`);
+    }
+    const op = pick(a[2], ['all', 'add', 'remove', 'none']);
+    if (op === 'all') i.allowed = undefined;
+    else if (op === 'none') i.allowed = [];
+    else {
+      const list = parseVlanList(op === 'add' || op === 'remove' ? (a[3] ?? '') : (a[2] ?? ''));
+      if (!list) return fail('lista VLAN-ów, np. 10,20,30-32', `interface ${i.name} allowed 10,20,30`);
+      const cur = i.allowed ?? [];
+      i.allowed =
+        op === 'add'
+          ? [...new Set([...cur, ...list])].sort((x, y) => x - y)
+          : op === 'remove'
+            ? (i.allowed ?? range4094()).filter((v) => !list.includes(v))
+            : list;
+    }
+    return ok(`${i.name}: trunk przepuszcza VLAN-y ${i.allowed ? vlanList(i.allowed) || 'żadne' : 'wszystkie'}`);
+  }
   if (act === 'vlan') {
     const id = Number(a[2]);
     if (!Number.isInteger(id) || id < 1 || id > 4094) return fail('numer VLAN musi być z zakresu 1–4094');
@@ -1052,6 +1213,144 @@ function cmdInterface(net: Network, d: Device, a: string[], packs: PackSet): Cli
   }
   i.up = act === 'up';
   return ok(`${i.name}: ${i.up ? 'włączony' : 'wyłączony'} (stan łącza: ${STATUS_LABEL[ifaceStatus(net, d, i)]})`);
+}
+
+const range4094 = () => Array.from({ length: 4094 }, (_, k) => k + 1);
+
+/** podinterfejsy routera: subif add | vlan | del */
+function cmdSubif(d: Device, a: string[]): CliResult {
+  const act = pick(a[0], ['add', 'vlan', 'del']);
+  const syntax = 'subif add <port>.<numer> [vlan <id> [native]]  |  subif vlan <podinterfejs> <id> [native]  |  subif del <podinterfejs>';
+  if (!act || act === 'ambiguous') return fail('brak akcji', syntax);
+  const setVlan = (i: Iface, raw: string | undefined, native: boolean): CliResult | null => {
+    const id = Number(raw);
+    if (!Number.isInteger(id) || id < 1 || id > 4094) return fail('numer VLAN musi być z zakresu 1–4094', syntax);
+    const twin = d.ifaces.find((x) => x !== i && x.parent === i.parent && x.dot1q === id);
+    if (twin) return fail(`VLAN ${id} obsługuje już ${twin.name}`);
+    i.dot1q = id;
+    i.nativeVlan = native || undefined;
+    return null;
+  };
+  if (act === 'add') {
+    const m = /^(.+)\.(\d+)$/.exec(a[1] ?? '');
+    const base = m && findIface(d, m[1]);
+    if (!m || !base || isVirtual(base)) return fail('podaj port fizyczny z numerem podinterfejsu, np. GigabitEthernet0/1.10', syntax);
+    const name = `${base.name}.${Number(m[2])}`;
+    let i = getIface(d, name);
+    if (!i) {
+      i = { name, mac: base.mac, ip: '', mask: '', ip6: [], up: true, vlan: 1, relay: '', parent: base.name };
+      const at = d.ifaces.indexOf(base) + 1 + d.ifaces.filter((x) => x.parent === base.name).length;
+      d.ifaces.splice(at, 0, i);
+    }
+    const o = kv(a.slice(2), ['vlan']);
+    if (o.vlan) {
+      const err = setVlan(
+        i,
+        o.vlan,
+        a.some((x) => x.toLowerCase() === 'native'),
+      );
+      if (err) return err;
+    }
+    return ok(
+      `${name}: podinterfejs portu ${base.name}${i.dot1q ? `, VLAN ${i.dot1q}${i.nativeVlan ? ' (natywny – bez znacznika)' : ''}` : ' – przypisz VLAN: subif vlan ' + name + ' <id>'}`,
+    );
+  }
+  const i = findIface(d, a[1]);
+  if (!i?.parent) return fail(`nie ma podinterfejsu „${a[1] ?? ''}”`, syntax);
+  if (act === 'del') {
+    d.ifaces = d.ifaces.filter((x) => x !== i);
+    d.routes = d.routes.filter((r) => !(hasIp(i) && inSubnet(r.nextHop, i.ip, i.mask)) || d.ifaces.some((x) => hasIp(x) && inSubnet(r.nextHop, x.ip, x.mask)));
+    d.arp = d.arp.filter((e) => e.iface !== i.name);
+    return ok(`Usunięto podinterfejs ${i.name}.`);
+  }
+  const err = setVlan(
+    i,
+    a[2],
+    a.slice(3).some((x) => x.toLowerCase() === 'native'),
+  );
+  if (err) return err;
+  return ok(`${i.name}: VLAN ${i.dot1q}${i.nativeVlan ? ' (natywny – bez znacznika)' : ' – ramki ze znacznikiem 802.1Q'}`);
+}
+
+/** listy dostępu: acl create | rule | delete | apply | unapply */
+function cmdAcl(d: Device, a: string[]): CliResult {
+  const act = pick(a[0], ['create', 'rule', 'delete', 'apply', 'unapply']);
+  const syntax =
+    'acl create <nazwa> standard|extended  |  acl rule <nazwa> permit|deny …  |  acl delete <nazwa>  |  acl apply <if> <nazwa> in|out  |  acl unapply <if> in|out';
+  if (!act || act === 'ambiguous') return fail('brak akcji', syntax);
+  const acls = (d.acls ??= []);
+  if (act === 'apply' || act === 'unapply') {
+    const i = findIface(d, a[1]);
+    if (!i || i.tunnel)
+      return fail(
+        `nie ma interfejsu „${a[1] ?? ''}”`,
+        `Interfejsy: ${d.ifaces
+          .filter((x) => !x.tunnel)
+          .map((x) => x.name)
+          .join(', ')}`,
+      );
+    const dir = pick(act === 'apply' ? a[3] : a[2], ['in', 'out']);
+    if (dir !== 'in' && dir !== 'out') return fail('kierunek: in (pakiety wchodzące) albo out (wychodzące)', syntax);
+    if (act === 'unapply') {
+      if (dir === 'in') i.aclIn = undefined;
+      else i.aclOut = undefined;
+      return ok(`${i.name}: bez listy ACL (${dir})`);
+    }
+    if (!a[2]) return fail('podaj nazwę listy', syntax);
+    if (dir === 'in') i.aclIn = a[2];
+    else i.aclOut = a[2];
+    const lines = out(`${i.name}: lista ${a[2]} na pakietach ${dir === 'in' ? 'wchodzących' : 'wychodzących'}`);
+    if (!acls.some((x) => x.name === a[2]))
+      lines.push({ text: `Lista ${a[2]} jeszcze nie istnieje – do czasu jej utworzenia niczego nie filtruje.`, kind: 'hint' });
+    return { lines };
+  }
+  const name = a[1];
+  if (!name) return fail('podaj nazwę albo numer listy', syntax);
+  const acl = acls.find((x) => x.name === name);
+  if (act === 'delete') {
+    if (!acl) return fail(`nie ma listy „${name}”`);
+    d.acls = acls.filter((x) => x !== acl);
+    return ok(`Usunięto listę ${name}.`);
+  }
+  if (act === 'create') {
+    const kind = pick(a[2], ['standard', 'extended']) ?? numberedKind(name);
+    if (kind !== 'standard' && kind !== 'extended') return fail('rodzaj listy: standard albo extended', syntax);
+    const num = numberedKind(name);
+    if (num && num !== kind) return fail(`numer ${name} oznacza listę ${num === 'standard' ? 'standardową (1–99)' : 'rozszerzoną (100–199)'}`);
+    if (acl) {
+      if (acl.extended !== (kind === 'extended')) return fail(`lista ${name} już istnieje i jest ${acl.extended ? 'rozszerzona' : 'standardowa'}`);
+      return ok(`Lista ${name} już istnieje (${acl.entries.length} reguł).`);
+    }
+    acls.push({ name, extended: kind === 'extended', entries: [] });
+    return ok(`Utworzono listę ${kind === 'extended' ? 'rozszerzoną' : 'standardową'} ${name}.`);
+  }
+  // rule
+  let list = acl;
+  if (!list) {
+    const kind = numberedKind(name);
+    if (!kind) return fail(`nie ma listy „${name}”`, `najpierw: acl create ${name} standard|extended`);
+    list = { name, extended: kind === 'extended', entries: [] };
+    acls.push(list);
+  }
+  const e = parseEntry(list.extended, a.slice(2));
+  if (typeof e === 'string')
+    return fail(e, list.extended ? 'np. acl rule 101 deny tcp 10.0.1.0 0.0.0.255 host 10.0.2.10 eq www' : 'np. acl rule 1 permit 192.168.10.0 0.0.0.255');
+  list.entries.push(e);
+  return ok(`${name}: reguła ${list.entries.length * 10} – ${formatEntry(e)}`);
+}
+
+/** tabela list ACL z licznikami trafień */
+function showAcls(d: Device): string[] {
+  const acls = d.acls ?? [];
+  if (!acls.length) return ['(brak list ACL)'];
+  const lines: string[] = [];
+  for (const l of acls) {
+    const on = d.ifaces.flatMap((i) => [...(i.aclIn === l.name ? [`${i.name} in`] : []), ...(i.aclOut === l.name ? [`${i.name} out`] : [])]);
+    lines.push(`Lista ${l.extended ? 'rozszerzona' : 'standardowa'} ${l.name}${on.length ? ` – na ${on.join(', ')}` : ' – nieprzypisana do interfejsu'}`);
+    l.entries.forEach((e, k) => lines.push(`    ${(k + 1) * 10} ${formatEntry(e)}${e.hits ? ` (trafień: ${e.hits})` : ''}`));
+    if (!l.entries.length) lines.push('    (pusta – odrzuca wszystko przez niewidoczne deny any)');
+  }
+  return lines;
 }
 
 function hostRange(ip: string, mask: string) {
@@ -1198,9 +1497,25 @@ function cmdRoute(d: Device, a: string[], packs: PackSet): CliResult {
 }
 
 function cmdDhcpServer(d: Device, a: string[]): CliResult {
-  const act = pick(a[0], ['add', 'del']);
+  const act = pick(a[0], ['add', 'del', 'exclude', 'include']);
   const syntax = 'dhcp-server add <nazwa> net <sieć>/<prefiks> gw <brama> range <od>-<do> [dns <serwer>]';
   if (!act || act === 'ambiguous') return fail('brak akcji', syntax);
+  if (act === 'exclude' || act === 'include') {
+    const from = a[1];
+    const to = a[2] ?? a[1];
+    if (!isIp(from) || !isIp(to) || ipToInt(from)! > ipToInt(to)!)
+      return fail('podaj adres albo zakres: <od> [<do>]', `dhcp-server ${act} 192.168.10.1 192.168.10.99`);
+    const ex = (d.dhcpExcluded ??= []);
+    if (act === 'exclude') {
+      if (!ex.some((r) => r.from === from && r.to === to)) ex.push({ from, to });
+      return ok(`DHCP nie wyda adresów ${from === to ? from : `${from} – ${to}`}.`);
+    }
+    const n = ex.length;
+    d.dhcpExcluded = ex.filter((r) => !(r.from === from && r.to === to));
+    return d.dhcpExcluded.length === n
+      ? fail(`nie ma wykluczenia ${from === to ? from : `${from} ${to}`}`)
+      : ok(`Cofnięto wykluczenie ${from === to ? from : `${from} – ${to}`}.`);
+  }
   const name = a[1];
   if (!name) return fail('podaj nazwę puli', syntax);
   if (act === 'del') {
@@ -1805,7 +2120,8 @@ function showNat(d: Device): string[] {
  */
 /** Zapis pliku z edytora (nano): ta sama walidacja co echo … | sudo tee <plik>. */
 export function saveFile(net: Network, d: Device, path: string, text: string, root: boolean, act: CliActions, packs: PackSet = ALL_PACKS): CliResult {
-  return saveEdited(
+  if (!TERM) return NOT_READY;
+  return TERM.saveEdited(
     { net, d, line: `nano ${path}`, act, packs, sim: (l) => runCommand(net, d, l, act, packs, false), user: (l) => runCommand(net, d, l, act, packs, true) },
     path,
     text,
@@ -1817,11 +2133,21 @@ export function runCommand(net: Network, d: Device, line: string, act: CliAction
   const tk = line.trim().split(/\s+/).filter(Boolean);
   if (!tk.length) return { lines: [] };
   // router i przełącznik: polecenia wpisane w terminalu w stylu Słupków (okno i scenariusze używają poleceń symulatora)
-  if (strict && isSlupki(d))
-    return runSlupki({ net, d, line, act, packs, sim: (l) => runCommand(net, d, l, act, packs, false), user: (l) => runCommand(net, d, l, act, packs, true) });
+  if (strict && !TERM && (isSlupki(d) || d.os === 'windows' || d.os === 'linux')) return NOT_READY;
+  if (strict && TERM && isSlupki(d))
+    return TERM.runSlupki({
+      net,
+      d,
+      line,
+      act,
+      packs,
+      sim: (l) => runCommand(net, d, l, act, packs, false),
+      user: (l) => runCommand(net, d, l, act, packs, true),
+    });
   if (tk[0] === '?') return helpFor(d, packs);
-  if (strict && (d.os === 'windows' || d.os === 'linux') && (d.type === 'pc' || d.type === 'server')) {
-    const r = runOsCommand({
+  if (strict && TERM && (d.os === 'windows' || d.os === 'linux') && (d.type === 'pc' || d.type === 'server')) {
+    const { SHARED_VERBS, osUnknown } = TERM;
+    const r = TERM.runOsCommand({
       net,
       d,
       line,
@@ -1930,6 +2256,13 @@ export function runCommand(net: Network, d: Device, line: string, act: CliAction
     }
     case 'route':
       return cmdRoute(d, a, packs);
+    case 'subif': {
+      const r = cmdSubif(d, a);
+      if (!r.error && (d.rip || d.ospf)) act.routing?.(d);
+      return r;
+    }
+    case 'acl':
+      return cmdAcl(d, a);
     case 'dhcp-server':
       return cmdDhcpServer(d, a);
     case 'dhcp-relay': {
@@ -2250,7 +2583,8 @@ export interface Completion {
  * i nazwy interfejsów urządzenia. Jedna możliwość – dopisuje ją ze spacją; kilka – wspólny początek albo lista.
  */
 export function completeCommand(net: Network, d: Device, line: string, packs: PackSet = ALL_PACKS): Completion {
-  if (isSlupki(d)) return slupkiComplete(d, packs, line);
+  if (!TERM) return { line, options: [] };
+  if (isSlupki(d)) return TERM.slupkiComplete(d, packs, line);
   const endsSpace = /\s$/.test(line) || !line;
   const tk = line.trim().split(/\s+/).filter(Boolean);
   const curTok = endsSpace ? '' : (tk[tk.length - 1] ?? '');
@@ -2259,7 +2593,7 @@ export function completeCommand(net: Network, d: Device, line: string, packs: Pa
   let hints: string[] = [];
   const pathVerb = before[0] === 'sudo' ? before[1] : before[0];
   if (d.os === 'linux' && PATH_VERBS.has(pathVerb) && before.length >= (before[0] === 'sudo' ? 2 : 1) && !curTok.startsWith('-')) {
-    const m = completePath(d, curTok);
+    const m = TERM.completePath(d, curTok);
     const head = `${before.join(' ')} `;
     if (m.length === 1) return { line: `${head}${m[0]}${m[0].endsWith('/') ? '' : ' '}`, options: [] };
     let pre = m[0] ?? curTok;

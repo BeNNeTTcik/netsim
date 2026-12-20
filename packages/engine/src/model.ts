@@ -3,6 +3,7 @@
 // Mechanizmy opisano na podstawie otwartych standardów (RFC, IEEE 802).
 
 import { inPrefix6, isIp6, isLinkLocal6, linkLocal, net6, norm6, parse6 } from './ipv6';
+import type { Acl } from './acl';
 import type { Lesson } from './lesson';
 
 export type DeviceType = 'pc' | 'server' | 'router' | 'switch' | 'printer';
@@ -283,6 +284,59 @@ export interface Iface {
   dot1x?: boolean;
   authMac?: string;
   authUser?: string;
+  // IEEE 802.1Q – trunk na przełączniku
+  /** tryb portu przełącznika; brak – dostępowy (access) */
+  mode?: 'access' | 'trunk';
+  /** VLAN-y przepuszczane przez trunk; brak – wszystkie */
+  allowed?: number[];
+  /** VLAN natywny trunku (ramki bez znacznika); brak – 1 */
+  native?: number;
+  // podinterfejs routera (router-on-a-stick)
+  /** port fizyczny, z którego korzysta podinterfejs, np. GigabitEthernet0/1 dla GigabitEthernet0/1.10 */
+  parent?: string;
+  /** VLAN ze znacznika 802.1Q obsługiwany przez podinterfejs (encapsulation dot1Q) */
+  dot1q?: number;
+  /** podinterfejs VLAN-u natywnego – ramki bez znacznika */
+  nativeVlan?: boolean;
+  // listy dostępu (ACL) przypisane do interfejsu routera
+  aclIn?: string;
+  aclOut?: string;
+}
+
+/** interfejs wirtualny (tunel, podinterfejs) – nie podłącza się do niego kabla */
+export const isVirtual = (i: Iface) => !!i.tunnel || !!i.parent;
+
+/** czy trunk przepuszcza VLAN */
+export const trunkAllows = (i: Iface, vlan: number) => !i.allowed || i.allowed.includes(vlan);
+
+/** czy port przełącznika należy do VLAN-u (dostępowy – jeden VLAN, trunk – lista dozwolonych) */
+export const portInVlan = (i: Iface, vlan: number) => (i.mode === 'trunk' ? trunkAllows(i, vlan) : i.vlan === vlan);
+
+/** lista VLAN-ów w zapisie skróconym: [10, 11, 12, 20] → „10-12,20” */
+export function vlanList(ids: number[]): string {
+  const s = [...new Set(ids)].sort((a, b) => a - b);
+  const out: string[] = [];
+  for (let i = 0; i < s.length; i++) {
+    let j = i;
+    while (j + 1 < s.length && s[j + 1] === s[j] + 1) j++;
+    out.push(j > i + 1 ? `${s[i]}-${s[j]}` : j === i + 1 ? `${s[i]},${s[j]}` : String(s[i]));
+    i = j;
+  }
+  return out.join(',');
+}
+
+/** „10,20,30-32” → [10, 20, 30, 31, 32]; null przy błędzie albo numerze spoza 1–4094 */
+export function parseVlanList(text: string): number[] | null {
+  const out: number[] = [];
+  for (const part of text.split(',').map((x) => x.trim())) {
+    const m = /^(\d+)(?:-(\d+))?$/.exec(part);
+    if (!m) return null;
+    const a = Number(m[1]);
+    const b = m[2] ? Number(m[2]) : a;
+    if (a < 1 || b > 4094 || b < a || b - a > 4094) return null;
+    for (let v = a; v <= b; v++) out.push(v);
+  }
+  return out.length ? [...new Set(out)].sort((x, y) => x - y) : null;
 }
 
 export interface StaticRoute {
@@ -516,7 +570,11 @@ export interface Device {
   slaac: boolean;
   routes: StaticRoute[];
   pools: DhcpPool[];
+  /** adresy, których serwer DHCP routera nie wydaje (ip dhcp excluded-address) */
+  dhcpExcluded?: { from: string; to: string }[];
   leases: DhcpLease[];
+  /** listy dostępu routera (acl.ts) */
+  acls?: Acl[];
   vlans: { id: number; name: string }[];
   arp: ArpEntry[];
   nd: ArpEntry[];
@@ -784,6 +842,8 @@ export function ifaceKind(name: string): { kind: IfaceKind; slot: number; port: 
 
 /** krótka nazwa do schematu i tabel: GigabitEthernet0/1 → Gi0/1 */
 export function shortIfName(name: string): string {
+  const dot = name.indexOf('.');
+  if (dot > 0) return shortIfName(name.slice(0, dot)) + name.slice(dot);
   const k = ifaceKind(name);
   return k ? `${IFACE_KINDS.find((x) => x.id === k.kind)!.short}${k.slot}/${k.port}` : name;
 }
@@ -851,6 +911,12 @@ export function findIfaceByName(d: Device, input: string | undefined): Iface | u
   if (!n) return undefined;
   const exact = d.ifaces.find((i) => i.name.toLowerCase() === n);
   if (exact) return exact;
+  // podinterfejs: „g0/1.10” → port GigabitEthernet0/1 + „.10”
+  const sub = /^(.+)\.(\d+)$/.exec(n);
+  if (sub) {
+    const base = findIfaceByName(d, sub[1]);
+    return base ? d.ifaces.find((i) => i.name === `${base.name}.${sub[2]}`) : undefined;
+  }
   const m = /^([a-z]*)(\d+)\/(\d+)$/.exec(n) ?? (/^\d+$/.test(n) ? ['', '', '', n] : null);
   if (!m) return undefined;
   const [, letters, slot, port] = m;
@@ -984,7 +1050,7 @@ export function peerOf(net: Network, dev: string, iface: string): LinkEnd | null
 }
 
 export function freeIface(net: Network, d: Device): Iface | undefined {
-  return d.ifaces.find((i) => !i.tunnel && !linkAt(net, d.id, i.name));
+  return d.ifaces.find((i) => !isVirtual(i) && !linkAt(net, d.id, i.name));
 }
 
 export function connect(net: Network, aId: string, bId: string, aIf?: string, bIf?: string): Link | string {
@@ -994,7 +1060,8 @@ export function connect(net: Network, aId: string, bId: string, aIf?: string, bI
   if (!a || !b) return 'Nie znaleziono urządzenia.';
   const ai = aIf ? findIfaceByName(a, aIf) : freeIface(net, a);
   const bi = bIf ? findIfaceByName(b, bIf) : freeIface(net, b);
-  if (ai?.tunnel || bi?.tunnel) return 'Do interfejsu tunelu nie podłącza się kabla – to interfejs wirtualny.';
+  if ((ai && isVirtual(ai)) || (bi && isVirtual(bi)))
+    return 'Do tunelu ani podinterfejsu nie podłącza się kabla – to interfejs wirtualny (podinterfejs korzysta z kabla swojego portu).';
   if (!ai) return `${a.name}: brak wolnego interfejsu.`;
   if (!bi) return `${b.name}: brak wolnego interfejsu.`;
   if (linkAt(net, a.id, ai.name) || linkAt(net, b.id, bi.name)) return 'Interfejs jest już zajęty.';
@@ -1013,6 +1080,10 @@ export type IfStatus = 'disabled' | 'no-link' | 'up';
 export function ifaceStatus(net: Network, d: Device, i: Iface): IfStatus {
   if (!i.up) return 'disabled';
   if (i.tunnel) return 'up';
+  if (i.parent) {
+    const base = getIface(d, i.parent);
+    return base ? ifaceStatus(net, d, base) : 'no-link';
+  }
   const p = peerOf(net, d.id, i.name);
   if (!p) return 'no-link';
   const pd = getDev(net, p.dev);

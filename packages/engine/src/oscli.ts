@@ -10,7 +10,6 @@ import {
   Device,
   Iface,
   Network,
-  OsMode,
   broadcastOf,
   cidr,
   fam,
@@ -28,8 +27,6 @@ import { cwdOf, shortPath } from './linuxfs';
 import { LINUX_TOOL_DOCS, LINUX_TOOL_VERBS, TOOL_HINTS, WIN_TOOL_DOCS, linuxPipeline, runLinuxTools, runWindowsTools } from './ostools';
 
 export type { OsCtx } from './osutil';
-
-export const OS_LABEL: Record<OsMode, string> = { sim: 'symulator', windows: 'Okienka', linux: 'Pingwinek' };
 
 const HOSTS_T: Device['type'][] = ['pc', 'server'];
 
@@ -108,6 +105,7 @@ export const WIN_DOCS: CmdDoc[] = [
       'netsh interface ipv6 add route ::/0 <if> <brama>',
       'netsh interface ipv6 set interface <if> routerdiscovery=enabled | disabled',
       'netsh interface ipv6 show neighbors',
+      'netsh interface ipv6 delete neighbors',
       'netsh interface ip delete address <if> <adres>',
       'netsh interface set interface <if> admin=enabled | admin=disabled',
     ],
@@ -120,6 +118,7 @@ export const WIN_DOCS: CmdDoc[] = [
       'router, przez który wychodzą pakiety IPv6 poza sieć.',
       'czy karta ma sama zbudować adres IPv6 z ogłoszeń routera (SLAAC).',
       'podgląd sąsiadów IPv6 poznanych przez NDP.',
+      'zapomnienie sąsiadów IPv6 – komputer znowu zapyta o ich adresy MAC.',
       'zabranie karcie adresu IPv4.',
       'karta działa albo jest odłączona programowo.',
     ],
@@ -645,6 +644,11 @@ function winNetsh(c: OsCtx, args: string[]): CliResult {
     if (lp[2] === 'show' && (lp[3] === 'neighbors' || lp[3] === 'neighbours')) {
       const rows = c.d.nd.map((n) => [n.ip, n.mac, n.iface]);
       return res(os, rows.length ? cols(['Adres IPv6', 'Adres MAC', 'Karta'], rows).map(o) : [o('(brak sąsiadów IPv6)')]);
+    }
+    if (lp[2] === 'delete' && (lp[3] === 'neighbors' || lp[3] === 'neighbours')) {
+      const n = c.d.nd.length;
+      c.sim('neighbors flush');
+      return res(os, dotted([['Sąsiedzi IPv6', `${n} usunięto`]]).map(o));
     }
     if (lp[2] === 'set' && lp[3] === 'interface') {
       const i = ifaceArg(c.d, kv.interface ?? pos[4], os);
