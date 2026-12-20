@@ -47,6 +47,24 @@ describe('tryby i znak zachęty', () => {
     expect(out.at(-1)).toBe('pomoc: ? albo help');
   });
 
+  it('polecenie trybu (config) wpisane w podtrybie wraca do (config) i działa', () => {
+    const c = console('vlan-acl', 'R1');
+    c.run('enable');
+    c.run('conf t');
+    c.run('ip dhcp pool BIURO');
+    expect(c.prompt()).toBe('R1(dhcp-config)#');
+    expect(c.run('access-list 110 permit ip any any').lines.some((l) => l.kind === 'err')).toBe(false);
+    expect(c.prompt()).toBe('R1(config)#');
+    expect(c.d.acls?.find((a) => a.name === '110')?.entries).toHaveLength(1);
+    c.run('interface g0/0');
+    c.run('hostname BRZEG');
+    expect(c.prompt()).toBe('BRZEG(config)#');
+    // polecenie podtrybu nadal działa w podtrybie, a nieznane – błąd w bieżącym trybie
+    c.run('interface g0/0');
+    expect(c.text('xyz').join('\n')).toContain('nie znam polecenia');
+    expect(c.prompt()).toBe('BRZEG(config-if)#');
+  });
+
   it('show running-config tylko w trybie uprzywilejowanym', () => {
     const c = console('static', 'R1');
     expect(c.run('show running-config').error).toBe(true);

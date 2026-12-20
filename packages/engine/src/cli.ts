@@ -42,6 +42,7 @@ import {
   PortLayout,
   defaultLayout,
   layoutError,
+  PORTS_EDITABLE,
   layoutOf,
   setLayout,
   shortIfName,
@@ -342,7 +343,7 @@ export const COMMANDS: CmdDoc[] = [
   { verb: 'neighbors', for: L3, pack: 'ipv6', syntax: ['neighbors flush'], text: 'Czyści tablicę sąsiadów IPv6 (NDP).', examples: ['neighbors flush'] },
   {
     verb: 'ports',
-    for: ['router', 'switch'],
+    for: ['router', 'switch', 'server'],
     syntax: ['ports [eth <liczba>] [gig <liczba>] [te <liczba>]'],
     text: 'Ustawia rodzaj i liczbę interfejsów: Ethernet (10 Mb/s), GigabitEthernet (1 Gb/s), TenGigabitEthernet (10 Gb/s). Rodzaj, którego nie podasz, zostaje bez zmian. Interfejsy o tej samej nazwie zachowują konfigurację, a kable z usuniętych interfejsów zostają odpięte. Bez argumentów pokazuje obecny układ.',
     examples: ['ports gig 4 te 2', 'ports eth 8 gig 0'],
@@ -751,7 +752,7 @@ function configBody(d: Device, packs: PackSet): string[] {
   const c = [`# konfiguracja ${d.name} (${TYPE_LABEL[d.type].toLowerCase()})`, `set hostname ${d.name}`];
   const l = layoutOf(d);
   const def = defaultLayout(d.type);
-  if ((d.type === 'router' || d.type === 'switch') && IFACE_KINDS.some((k) => l[k.id] !== def[k.id]))
+  if (PORTS_EDITABLE.includes(d.type) && IFACE_KINDS.some((k) => l[k.id] !== def[k.id]))
     c.push(`ports ${IFACE_KINDS.map((k) => `${k.id} ${l[k.id]}`).join(' ')}`);
   if (d.type === 'switch') {
     if (packs.vlan) for (const v of d.vlans) if (v.id !== 1) c.push(`vlan add ${v.id}${v.name ? ` name ${v.name}` : ''}`);
@@ -2203,7 +2204,7 @@ export function runCommand(net: Network, d: Device, line: string, act: CliAction
     case 'show':
       return show(net, d, a, packs);
     case 'ports': {
-      if (d.type !== 'router' && d.type !== 'switch') return fail('rodzaj i liczbę interfejsów zmienisz tylko na routerze i przełączniku');
+      if (!PORTS_EDITABLE.includes(d.type)) return fail('rodzaj i liczbę interfejsów zmienisz tylko na routerze, przełączniku i serwerze');
       const l = layoutOf(d);
       const show = (x: PortLayout) =>
         IFACE_KINDS.filter((k) => x[k.id])

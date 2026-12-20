@@ -31,6 +31,7 @@ import {
   layoutError,
   layoutNames,
   layoutOf,
+  PORTS_EDITABLE,
   shortIfName,
   vlanList,
 } from '@netsim/engine/model';
@@ -717,7 +718,7 @@ function ownerOf(net: Network, mac: string) {
   return net.devices.find((d) => d.ifaces.some((i) => i.mac === mac))?.name ?? '?';
 }
 
-/** rodzaj i liczba interfejsów routera albo przełącznika; ostrzega, które kable zostaną odpięte */
+/** rodzaj i liczba interfejsów routera, przełącznika albo serwera; ostrzega, które kable zostaną odpięte */
 function LayoutEditor({ net, dev, gui }: { net: Network; dev: Device; gui: Gui }) {
   const now = layoutOf(dev);
   const [l, setL] = useState(now);
@@ -740,7 +741,7 @@ function IfacesPanel({ net, dev, gui, packs }: { net: Network; dev: Device; gui:
   const sw = dev.type === 'switch';
   return (
     <div className={styles.panel}>
-      {(sw || dev.type === 'router') && <LayoutEditor key={dev.ifaces.length} net={net} dev={dev} gui={gui} />}
+      {PORTS_EDITABLE.includes(dev.type) && <LayoutEditor key={dev.ifaces.length} net={net} dev={dev} gui={gui} />}
       <T
         head={['', 'Nazwa', 'Prędkość', ...(sw ? (packs.vlan ? ['VLAN'] : []) : ['Adresy']), 'MAC', 'Połączenie', '']}
         rows={dev.ifaces.map((i) => {

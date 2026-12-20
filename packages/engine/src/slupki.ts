@@ -1872,7 +1872,21 @@ export function runSlupki(c: OsCtx): CliResult {
     mode = 'priv';
   }
   const inMode = cmds.filter((x) => x.modes.includes(mode));
-  const m = match(inMode, tk, mode);
+  let m = match(inMode, tk, mode);
+  // w podtrybie konfiguracji (interfejs, pula DHCP, lista ACL…) polecenie trybu (config) też działa –
+  // jak na prawdziwym urządzeniu: terminal sam wraca do (config) i wykonuje polecenie
+  if ('error' in m && mode === s.mode && mode !== 'user' && mode !== 'priv' && mode !== 'config') {
+    const g = match(
+      cmds.filter((x) => x.modes.includes('config')),
+      tk,
+      'config',
+    );
+    if (!('error' in g)) {
+      s.mode = mode = 'config';
+      s.iface = s.pool = s.vlan = s.range = s.acl = undefined;
+      m = g;
+    }
+  }
   if ('error' in m) {
     // polecenie z innego trybu – chyba że wpis jest tylko niedokończonym poleceniem tego trybu
     const other = m.incomplete ? [] : otherMode(cmds, tk, mode, m.depth ?? 0);

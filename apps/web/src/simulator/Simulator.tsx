@@ -25,8 +25,12 @@ import {
   ifaceSpeed,
   shortIfName,
   isVirtual,
+  PORTS_EDITABLE,
   type PortLayout,
 } from '@netsim/engine/model';
+import { insertBend, linkPoints, pathLength, pointAt, pointAtDist, svgPoints } from '@netsim/engine/geometry';
+import { inkAt, readBackdrop } from './backdrop';
+import { resolveTheme, useSettings } from '../store/settings';
 import { OutputLine, Sim, SimEvent, l4Info, transportOf } from '@netsim/engine/engine';
 import { startFtp, startHttp, startMailCheck, startMailSend, startPrint } from '@netsim/engine/apps';
 import { CliActions, CliResult, osEquivalent, prompt, runCommand, saveFile } from '@netsim/engine/cli';
@@ -224,7 +228,8 @@ export default function Simulator({
   const [selEvent, setSelEvent] = useState<number | null>(null);
   const [sideTab, setSideTab] = useState<'dev' | 'tasks' | 'help'>('tasks');
   const sidePanelId = useId();
-  const [newDev, setNewDev] = useState<DeviceType | null>(null);
+  /** okno wyboru interfejsów nowego urządzenia; `at` – miejsce upuszczenia na schemacie */
+  const [newDev, setNewDev] = useState<{ type: DeviceType; at?: { x: number; y: number } } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   // szeroki ekran: okna urządzeń są wbudowane w panele układu; wąski – zostają nad schematem
@@ -241,6 +246,13 @@ export default function Simulator({
   const [scenOpen, setScenOpen] = useState(false);
   const layout = useLayout(useShallow(({ side, bottom, list }) => ({ side, bottom, list })));
   const setLayout = useLayout((s) => s.setLayout);
+  // motyw – kolor podpisów na mapie zależy od tego, czy obszar roboczy jest jasny, czy ciemny
+  const darkTheme = resolveTheme(useSettings((s) => s.theme)) === 'dark';
+  /** klasa koloru podpisu w punkcie schematu, gdy pod nim leży mapa */
+  const ink = (x: number, y: number) => {
+    const t = inkAt(net.backdrop, x, y, darkTheme);
+    return t ? (t === 'dark' ? styles.inkDark : styles.inkLight) : '';
+  };
   const [zoom, setZoom] = useState(1);
   const zoomRef = useRef(1);
   zoomRef.current = zoom;
@@ -291,6 +303,9 @@ export default function Simulator({
   const netBtnRef = useRef<HTMLDivElement>(null);
   const scenBtnRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: string; dx: number; dy: number; moved: boolean } | null>(null);
+  /** przeciągany punkt załamania kabla */
+  const bendDrag = useRef<{ link: string; index: number; moved: boolean } | null>(null);
+  const mapRef = useRef<HTMLInputElement>(null);
 
   modeRef.current = mode;
   playingRef.current = playing;
@@ -739,6 +754,17 @@ export default function Simulator({
     bump();
   };
 
+  /** mapa (plan budynku) pod schematem – dopasowana do obszaru roboczego */
+  const loadMap = (f: File) => {
+    readBackdrop(f, W, H)
+      .then((b) => {
+        netRef.current.backdrop = b;
+        say('Wczytano mapę. Ustaw na niej urządzenia, a kable poprowadź punktami załamania (dwuklik na kablu).');
+        bump();
+      })
+      .catch((err: Error) => say(`Mapa: ${err.message}`));
+  };
+
   const openWin = (id: string) => {
     const d = getDev(netRef.current, id);
     if (!d) return;
@@ -802,6 +828,20 @@ export default function Simulator({
       return;
     }
     if (tool === 'link' && linkStart) setMouse(p);
+    const bd = bendDrag.current;
+    if (bd) {
+      const pt = netRef.current.links.find((l) => l.id === bd.link)?.bends?.[bd.index];
+      if (!pt) return;
+      const nx = Math.min(W + GROW, Math.max(0, snap(p.x)));
+      const ny = Math.min(H + GROW, Math.max(0, snap(p.y)));
+      if (nx !== pt.x || ny !== pt.y) {
+        bd.moved = true;
+        pt.x = nx;
+        pt.y = ny;
+        bump();
+      }
+      return;
+    }
     if (draft) {
       setDraft({ ...draft, x1: p.x, y1: p.y });
       return;
@@ -857,15 +897,25 @@ export default function Simulator({
       // zaznaczona grupa przesuwa się razem z chwyconym urządzeniem
       const mx = Math.round(nx) - d.x;
       const my = Math.round(ny) - d.y;
-      for (const o of sel.includes(d.id) ? net.devices.filter((x) => sel.includes(x.id)) : [d]) {
+      const group = sel.includes(d.id) ? net.devices.filter((x) => sel.includes(x.id)) : [d];
+      for (const o of group) {
         o.x = Math.min(W + GROW, Math.max(40, o.x + mx));
         o.y = Math.min(H + GROW, Math.max(36, o.y + my));
+      }
+      // kabel między dwoma przesuwanymi urządzeniami jedzie razem z nimi; inne zostają na swojej trasie
+      if (group.length > 1) {
+        const ids = new Set(group.map((x) => x.id));
+        for (const l of net.links) if (l.bends && ids.has(l.a.dev) && ids.has(l.b.dev)) for (const b of l.bends) Object.assign(b, { x: b.x + mx, y: b.y + my });
       }
       bump();
     }
   };
 
   const onSvgUp = () => {
+    if (bendDrag.current) {
+      bendDrag.current = null;
+      return;
+    }
     if (band) {
       const [x0, x1] = [Math.min(band.x0, band.x1), Math.max(band.x0, band.x1)];
       const [y0, y1] = [Math.min(band.y0, band.y1), Math.max(band.y0, band.y1)];
@@ -1383,7 +1433,7 @@ export default function Simulator({
               e.dataTransfer.setData('application/x-netsim', t);
               e.dataTransfer.effectAllowed = 'copy';
             }}
-            onClick={() => (t === 'router' || t === 'switch' ? setNewDev(t) : placeDevice(t))}
+            onClick={() => (PORTS_EDITABLE.includes(t) ? setNewDev({ type: t }) : placeDevice(t))}
             title={`${TYPE_LABEL[t]} – przeciągnij na schemat`}
           >
             <DeviceIcon type={t} size={26} />
@@ -1546,6 +1596,48 @@ export default function Simulator({
                 >
                   Opis i zadania…
                 </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.menuItem}
+                  onClick={() => {
+                    mapRef.current?.click();
+                    setNetOpen(false);
+                  }}
+                  title="Plan budynku albo piętra pod schematem – projektuj sieć na mapie (zapisuje się razem z siecią)"
+                >
+                  {net.backdrop ? 'Zmień mapę…' : 'Wczytaj mapę…'}
+                </button>
+                {net.backdrop && (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={styles.menuItem}
+                      onClick={() => {
+                        const b = netRef.current.backdrop!;
+                        b.opacity = b.opacity >= 0.9 ? 0.25 : b.opacity >= 0.5 ? 1 : 0.5;
+                        bump();
+                      }}
+                      title="Jak mocno widać mapę: 25%, 50%, 100%"
+                    >
+                      Krycie mapy: {Math.round(net.backdrop.opacity * 100)}%
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={styles.menuItem}
+                      onClick={() => {
+                        delete netRef.current.backdrop;
+                        setNetOpen(false);
+                        say('Usunięto mapę spod schematu.');
+                        bump();
+                      }}
+                    >
+                      Usuń mapę
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   role="menuitem"
@@ -1723,6 +1815,17 @@ export default function Simulator({
 
         {/* ---------- druga linia: urządzenia i narzędzia ---------- */}
         <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
+        <input
+          ref={mapRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) loadMap(f);
+          }}
+        />
         {!labDock && <div className={styles.devbar}>{devTools}</div>}
 
         {/* ---------- środek: obszar roboczy + panel boczny ---------- */}
@@ -1746,7 +1849,9 @@ export default function Simulator({
               const t = e.dataTransfer.getData('application/x-netsim') as DeviceType;
               if (!t) return;
               e.preventDefault();
-              placeDevice(t, toSvg(e));
+              // router, przełącznik i serwer: najpierw okno z rodzajem i liczbą interfejsów
+              if (PORTS_EDITABLE.includes(t)) setNewDev({ type: t, at: toSvg(e) });
+              else placeDevice(t, toSvg(e));
             }}
           >
             <div className={styles.scroller} ref={scrollRef}>
@@ -1773,6 +1878,19 @@ export default function Simulator({
                   </pattern>
                 </defs>
                 <rect width={W} height={H} fill="url(#nsgrid5)" />
+                {net.backdrop && (
+                  <image
+                    href={net.backdrop.src}
+                    x={net.backdrop.x}
+                    y={net.backdrop.y}
+                    width={net.backdrop.w}
+                    height={net.backdrop.h}
+                    opacity={net.backdrop.opacity}
+                    preserveAspectRatio="none"
+                    pointerEvents="none"
+                    aria-label="Mapa pod schematem"
+                  />
+                )}
                 <rect x={0.5} y={0.5} width={W - 1} height={H - 1} fill="none" className={styles.gridEdge} />
 
                 <NotesLayer
@@ -1792,19 +1910,25 @@ export default function Simulator({
                   const sa = ifaceStatus(net, a, getIface(a, l.a.iface)!);
                   const sb = ifaceStatus(net, b, getIface(b, l.b.iface)!);
                   const hot = hotLinks.get(l.id);
-                  const lerp = (t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-                  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-                  const pa = lerp(Math.min(0.4, 44 / len));
-                  const pb = lerp(1 - Math.min(0.4, 44 / len));
-                  const la = lerp(Math.min(0.3, 60 / len));
-                  const lb = lerp(1 - Math.min(0.3, 60 / len));
-                  const nx = (-(b.y - a.y) / len) * 11;
-                  const ny = ((b.x - a.x) / len) * 11 + 3;
+                  // kabel to linia łamana: urządzenie → punkty załamania → urządzenie
+                  const pts = linkPoints(a, b, l.bends);
+                  const len = pathLength(pts) || 1;
+                  const pa = pointAtDist(pts, Math.min(len * 0.4, 44));
+                  const pb = pointAtDist(pts, -Math.min(len * 0.4, 44));
+                  const la = pointAtDist(pts, Math.min(len * 0.3, 60));
+                  const lb = pointAtDist(pts, -Math.min(len * 0.3, 60));
+                  const mid = pointAt(pts, 0.5);
+                  // etykieta obok kabla: przesunięcie w bok od kierunku odcinka
+                  const side = (q: { dx: number; dy: number }) => ({ x: -q.dy * 11, y: q.dx * 11 + 3 });
+                  const na = side(la);
+                  const nb = side(lb);
+                  const nm = side(mid);
                   const col = (s: string) => (s === 'up' ? '#16a34a' : s === 'disabled' ? '#dc2626' : '#f59e0b');
+                  const on = selLink === l.id;
                   return (
                     <g
                       key={l.id}
-                      className={`${tool === 'delete' ? styles.linkDel : ''} ${selLink === l.id ? styles.linkSel : ''}`}
+                      className={`${tool === 'delete' ? styles.linkDel : ''} ${on ? styles.linkSel : ''}`}
                       onPointerDown={(e) => {
                         if (e.button !== 0) return;
                         if (tool === 'delete') {
@@ -1813,37 +1937,70 @@ export default function Simulator({
                         } else if (tool === 'select' || tool === 'area') {
                           // kliknięty kabel jest zaznaczony – Delete albo Backspace go usuwa
                           e.stopPropagation();
+                          if (!on) say('Kabel zaznaczony. Dwuklik na kablu dodaje punkt załamania – przeciągnij go, np. wzdłuż koryta kablowego.');
                           setSelLink(l.id);
                           setSel([]);
                           setSelNote(null);
                         }
                       }}
+                      onDoubleClick={(e) => {
+                        if (tool !== 'select') return;
+                        e.stopPropagation();
+                        l.bends = insertBend(a, b, l.bends ?? [], { x: snap(toSvg(e).x), y: snap(toSvg(e).y) });
+                        setSelLink(l.id);
+                        say('Dodano punkt załamania. Przeciągnij go; dwuklik na punkcie go usuwa.');
+                        bump();
+                      }}
                     >
-                      <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth={14} />
-                      <line
-                        x1={a.x}
-                        y1={a.y}
-                        x2={b.x}
-                        y2={b.y}
+                      <polyline points={svgPoints(pts)} fill="none" stroke="transparent" strokeWidth={14} />
+                      <polyline
+                        points={svgPoints(pts)}
+                        fill="none"
+                        strokeLinejoin="round"
                         className={`${styles.link} ${l.loss ? styles.linkLossy : ''}`}
                         style={hot ? { stroke: hot, strokeWidth: 4 } : undefined}
                         strokeDasharray={sa === 'up' && sb === 'up' ? (l.loss ? '10 3 2 3' : undefined) : '6 5'}
                       />
                       <circle cx={pa.x} cy={pa.y} r={5} fill={col(sa)} />
                       <circle cx={pb.x} cy={pb.y} r={5} fill={col(sb)} />
-                      <text x={la.x + nx} y={la.y + ny} className={styles.portLabel} textAnchor="middle">
+                      <text x={la.x + na.x} y={la.y + na.y} className={`${styles.portLabel} ${ink(la.x + na.x, la.y + na.y)}`} textAnchor="middle">
                         {shortIfName(l.a.iface)}
                       </text>
-                      <text x={lb.x + nx} y={lb.y + ny} className={styles.portLabel} textAnchor="middle">
+                      <text x={lb.x + nb.x} y={lb.y + nb.y} className={`${styles.portLabel} ${ink(lb.x + nb.x, lb.y + nb.y)}`} textAnchor="middle">
                         {shortIfName(l.b.iface)}
                       </text>
                       {!!l.loss && (
-                        <g className={styles.lossTag} transform={`translate(${(a.x + b.x) / 2 - nx * 1.6} ${(a.y + b.y) / 2 - ny * 1.6 + 4})`}>
+                        <g className={styles.lossTag} transform={`translate(${mid.x - nm.x * 1.6} ${mid.y - nm.y * 1.6 + 4})`}>
                           <title>{`Na tym kablu ginie średnio ${l.loss}% ramek`}</title>
                           <rect x={-38} y={-10} width={76} height={19} rx={9.5} />
                           <text x={0} y={4} textAnchor="middle">{`utrata ${l.loss}%`}</text>
                         </g>
                       )}
+                      {on &&
+                        tool === 'select' &&
+                        (l.bends ?? []).map((p, k) => (
+                          <circle
+                            key={k}
+                            cx={p.x}
+                            cy={p.y}
+                            r={6}
+                            className={styles.bendHandle}
+                            onPointerDown={(e) => {
+                              if (e.button !== 0) return;
+                              e.stopPropagation();
+                              bendDrag.current = { link: l.id, index: k, moved: false };
+                              svgRef.current?.setPointerCapture(e.pointerId);
+                            }}
+                            onDoubleClick={(e) => {
+                              e.stopPropagation();
+                              l.bends = l.bends!.filter((_, n) => n !== k);
+                              if (!l.bends.length) delete l.bends;
+                              bump();
+                            }}
+                          >
+                            <title>Punkt załamania – przeciągnij; dwuklik usuwa</title>
+                          </circle>
+                        ))}
                     </g>
                   );
                 })}
@@ -1888,7 +2045,7 @@ export default function Simulator({
                     <g
                       key={d.id}
                       transform={`translate(${d.x},${d.y})`}
-                      className={`${styles.dev} ${linkStart?.dev === d.id ? styles.devLinking : ''} ${tool === 'delete' ? styles.devDel : ''} ${sel.includes(d.id) ? styles.devSel : ''}`}
+                      className={`${styles.dev} ${linkStart?.dev === d.id ? styles.devLinking : ''} ${tool === 'delete' ? styles.devDel : ''} ${sel.includes(d.id) ? styles.devSel : ''} ${ink(d.x, d.y + 50)}`}
                       onPointerDown={(e) => onDevDown(e, d.id)}
                     >
                       <rect x={-36} y={-30} width={72} height={60} rx={10} className={`${styles.devHalo} ${busy ? styles.devBusy : ''}`} />
@@ -1954,9 +2111,12 @@ export default function Simulator({
                   if (!a || !b) return null;
                   const f = Math.min(1, Math.max(0, playhead - e.t));
                   const s = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
-                  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-                  const x = a.x + (b.x - a.x) * s + (-(b.y - a.y) / len) * 7;
-                  const y = a.y + (b.y - a.y) * s + ((b.x - a.x) / len) * 7;
+                  // pakiet jedzie po trasie kabla (z punktami załamania), w kierunku od nadawcy
+                  const lk = e.linkId ? net.links.find((l) => l.id === e.linkId) : undefined;
+                  const bends = lk?.bends ? (lk.a.dev === e.from ? lk.bends : [...lk.bends].reverse()) : undefined;
+                  const q = pointAt(linkPoints(a, b, bends), s);
+                  const x = q.x - q.dy * 7;
+                  const y = q.y + q.dx * 7;
                   const c = PROTO_COLORS[e.protocol];
                   const enc = !!e.frame.ip?.tcp?.app?.enc;
                   return (
@@ -2368,10 +2528,10 @@ export default function Simulator({
         {settingsOpen && <Settings onClose={closeSettings} />}
         {newDev && (
           <NewDevice
-            type={newDev}
+            type={newDev.type}
             onClose={closeNewDev}
             onAdd={(l) => {
-              placeDevice(newDev, undefined, l);
+              placeDevice(newDev.type, newDev.at, l);
               setNewDev(null);
             }}
           />

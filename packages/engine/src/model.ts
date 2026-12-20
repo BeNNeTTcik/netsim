@@ -624,6 +624,25 @@ export interface Link {
   b: LinkEnd;
   /** utrata ramek na kablu w procentach (0 – brak) */
   loss?: number;
+  /** punkty załamania kabla na schemacie (np. trasa po korytach kablowych); tylko rysunek, bez wpływu na symulację */
+  bends?: { x: number; y: number }[];
+}
+
+/** Mapa (plan budynku, piętra) pod schematem sieci – tylko tło do projektowania, bez wpływu na symulację. */
+export interface Backdrop {
+  /** obraz jako adres data: (zmniejszony przy wczytaniu) */
+  src: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** krycie 0–1 */
+  opacity: number;
+  /**
+   * jasność mapy na siatce cols×rows (wiersz po wierszu, znak 0–f: od czerni do bieli) – podpisy urządzeń
+   * dobierają kolor tekstu do jasności mapy pod nimi
+   */
+  shade?: { cols: number; rows: number; data: string };
 }
 
 export type NoteColor = 'ink' | 'blue' | 'green' | 'amber' | 'red' | 'violet';
@@ -652,6 +671,8 @@ export interface Network {
   notes?: Note[];
   /** scenariusz nauczyciela: opis i zadania zapisane razem z siecią (lesson.ts) */
   lesson?: Lesson;
+  /** mapa pod schematem */
+  backdrop?: Backdrop;
   nextId: number;
 }
 
@@ -877,8 +898,11 @@ export function layoutNames(type: DeviceType, l: PortLayout): string[] {
 }
 
 /** błąd układu jako tekst (dla ucznia) albo null */
+/** urządzenia, którym uczeń wybiera rodzaj i liczbę interfejsów (serwer – np. karty 10 Gb/s) */
+export const PORTS_EDITABLE: DeviceType[] = ['router', 'switch', 'server'];
+
 export function layoutError(type: DeviceType, l: PortLayout): string | null {
-  if (type !== 'router' && type !== 'switch') return 'rodzaj i liczbę interfejsów zmienisz tylko na routerze i przełączniku';
+  if (!PORTS_EDITABLE.includes(type)) return 'rodzaj i liczbę interfejsów zmienisz tylko na routerze, przełączniku i serwerze';
   const all = l.eth + l.gig + l.te;
   if (IFACE_KINDS.some((k) => !Number.isInteger(l[k.id]) || l[k.id] < 0)) return 'liczba interfejsów musi być liczbą całkowitą od 0';
   if (all < 1) return 'urządzenie musi mieć co najmniej jeden interfejs';
@@ -947,7 +971,7 @@ function migrateDeep(o: unknown): void {
 }
 
 export function createDevice(net: Network, type: DeviceType, x: number, y: number, name?: string, layout?: PortLayout): Device {
-  const l = type === 'router' || type === 'switch' ? (layout ?? defaultLayout(type)) : defaultLayout(type);
+  const l = PORTS_EDITABLE.includes(type) ? (layout ?? defaultLayout(type)) : defaultLayout(type);
   const ifaces = layoutNames(type, l).map((n) => newIface(n, type !== 'router', type !== 'switch'));
   const server = type === 'server';
   const d: Device = {
@@ -1010,6 +1034,24 @@ export function normalizeNet(net: Network): Network {
   for (const k of net.links) {
     k.a.iface = migrateIfaceName(k.a.iface);
     k.b.iface = migrateIfaceName(k.b.iface);
+    if (k.bends !== undefined && (!Array.isArray(k.bends) || k.bends.some((p) => !Number.isFinite(p?.x) || !Number.isFinite(p?.y)))) delete k.bends;
+  }
+  const bd = net.backdrop;
+  if (bd && (typeof bd.src !== 'string' || !bd.src.startsWith('data:image/') || ![bd.x, bd.y, bd.w, bd.h].every(Number.isFinite))) delete net.backdrop;
+  else if (bd) {
+    bd.opacity = Math.min(1, Math.max(0.1, Number(bd.opacity) || 0.5));
+    const sh = bd.shade;
+    if (
+      sh &&
+      !(
+        Number.isInteger(sh.cols) &&
+        Number.isInteger(sh.rows) &&
+        typeof sh.data === 'string' &&
+        sh.data.length === sh.cols * sh.rows &&
+        /^[0-9a-f]*$/.test(sh.data)
+      )
+    )
+      delete bd.shade;
   }
   for (const d of net.devices) migrateDeep(d);
   for (const d of net.devices) {

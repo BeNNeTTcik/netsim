@@ -159,6 +159,7 @@ const CASES: Case[] = [
   srv('user add uczen nowehaslo'),
   srv('user del uczen'),
   srv('set mail-domain szkola.lab'),
+  srv('ports gig 1 te 2', { noTerminal: 'karty sieciowe to wyposażenie serwera, nie polecenie' }),
   // plik dhcpd.conf nie ma nazw pul – pula z terminala dostaje nazwę nadaną przez symulator
   srv('dhcp-server add GOSCIE net 192.168.2.0/24 gw 192.168.2.1 range 192.168.2.100-192.168.2.150', { ignore: ['pools.name'] }),
   srv('dhcp-server del LAN'),

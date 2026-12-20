@@ -75,6 +75,25 @@ describe('plik sieci', () => {
     expect(odd.warnings).toEqual(['zadanie 1: nieznany warunek – uczeń zaznaczy je sam']);
   });
 
+  it('mapa pod schematem i punkty załamania kabli są w pliku; zepsute dane – pominięte', () => {
+    const net = lan();
+    net.backdrop = { src: 'data:image/jpeg;base64,AAAA', x: 0, y: 0, w: 800, h: 600, opacity: 0.5, shade: { cols: 2, rows: 1, data: 'f0' } };
+    net.links[0].bends = [{ x: 120, y: 240 }];
+    const back = readNetFile(JSON.stringify(netFile(net, packSet(['ipv4'])))).net;
+    expect(back.backdrop).toEqual(net.backdrop);
+    expect(back.links[0].bends).toEqual([{ x: 120, y: 240 }]);
+
+    const bad = JSON.parse(JSON.stringify(net));
+    bad.backdrop.src = 'javascript:alert(1)';
+    bad.links[0].bends = [{ x: 'a' }];
+    const badShade = JSON.parse(JSON.stringify(net));
+    badShade.backdrop.shade.data = 'zz';
+    expect(readNetFile(JSON.stringify(badShade)).net.backdrop?.shade).toBeUndefined();
+    const read = readNetFile(JSON.stringify(bad)).net;
+    expect(read.backdrop).toBeUndefined();
+    expect(read.links[0].bends).toBeUndefined();
+  });
+
   it('plik, który nie jest siecią', () => {
     expect(() => readNetFile('nie json')).toThrow('plik nie jest w formacie JSON');
     expect(() => readNetFile('{"a":1}')).toThrow('w pliku nie ma sieci');

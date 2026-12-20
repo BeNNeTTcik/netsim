@@ -61,6 +61,16 @@ describe('schowek topologii', () => {
     expect(net.links.filter((x) => x.a.dev === pc.id || x.b.dev === pc.id)).toHaveLength(1);
   });
 
+  it('punkty załamania kabla przesuwają się razem z wklejonymi urządzeniami', () => {
+    const net = lab();
+    net.links[0].bends = [{ x: 200, y: 160 }];
+    const clip = copyDevices(net, ['d1', 'd2'])!;
+    const [pc] = pasteClip(net, clip, { pc: false, router: false }, 10, 200);
+    const pasted = net.links.find((x) => x.a.dev === pc.id || x.b.dev === pc.id)!;
+    expect(pasted.bends).toEqual([{ x: 210, y: 360 }]);
+    expect(net.links[0].bends).toEqual([{ x: 200, y: 160 }]);
+  });
+
   it('kolejne wklejenie nie psuje schowka', () => {
     const net = lab();
     const clip = copyDevices(net, ['d1'])!;

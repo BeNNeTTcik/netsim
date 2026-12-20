@@ -59,6 +59,24 @@ describe('polecenie ports', () => {
     expect(layoutOf(r)).toEqual({ eth: 0, gig: 2, te: 0 });
   });
 
+  it('serwer dostaje karty 10 Gb/s (TenGigabitEthernet)', () => {
+    const { net, run } = lab();
+    const srv = createDevice(net, 'server', 0, 0, 'SRV1');
+    const out = run(srv, 'ports gig 1 te 2');
+    expect(out.error).toBeFalsy();
+    expect(srv.ifaces.map((i) => shortIfName(i.name))).toEqual(['Gi0/0', 'Te0/0', 'Te0/1']);
+    expect(layoutOf(srv)).toEqual({ eth: 0, gig: 1, te: 2 });
+    expect(configLines(srv).join('\n')).toContain('ports eth 0 gig 1 te 2');
+  });
+
+  it('nowy serwer z wybranym układem (okno przy dodawaniu)', () => {
+    const net = emptyNetwork();
+    const srv = createDevice(net, 'server', 0, 0, 'SRV9', { eth: 0, gig: 0, te: 1 });
+    expect(srv.ifaces.map((i) => i.name)).toEqual(['TenGigabitEthernet0/0']);
+    // komputer nie ma wyboru – zawsze układ domyślny
+    expect(createDevice(net, 'pc', 0, 0, 'PC9', { eth: 0, gig: 0, te: 2 }).ifaces).toHaveLength(1);
+  });
+
   it('odrzuca zły układ i komputer', () => {
     const { r, pc, run } = lab();
     expect(run(r, 'ports gig 0').lines[0].text).toContain('co najmniej jeden interfejs');

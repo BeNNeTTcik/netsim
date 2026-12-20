@@ -746,6 +746,18 @@
   stroke-width: 4;
 }
 
+/* punkt załamania zaznaczonego kabla */
+.bendHandle {
+  fill: var(--sim-bg);
+  stroke: var(--sim-primary);
+  stroke-width: 2;
+  cursor: move;
+}
+
+.bendHandle:hover {
+  fill: var(--sim-primary);
+}
+
 .selBand {
   fill: var(--sim-primary);
   fill-opacity: 0.06;
@@ -1250,6 +1262,29 @@
   font-weight: 700;
   fill: var(--sim-muted);
   letter-spacing: 0.02em;
+}
+
+/* podpisy na mapie: kolor tekstu dobrany do jasności mapy pod podpisem, obwódka w kolorze przeciwnym */
+.inkDark .devName,
+.inkDark .devIp,
+.inkDark .osTag,
+.portLabel.inkDark {
+  fill: #111827;
+  paint-order: stroke;
+  stroke: rgb(255 255 255 / 0.85);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.inkLight .devName,
+.inkLight .devIp,
+.inkLight .osTag,
+.portLabel.inkLight {
+  fill: #f8fafc;
+  paint-order: stroke;
+  stroke: rgb(15 23 42 / 0.85);
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
 
 .osSel {

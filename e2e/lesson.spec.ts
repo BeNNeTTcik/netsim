@@ -38,7 +38,7 @@ test('Sieć: nauczyciel dodaje zadanie, zapisuje plik, a uczeń go otwiera', asy
   await page.getByRole('menuitem', { name: 'Nowa pusta sieć' }).click();
   await expect(page.getByText('SW1', { exact: true })).toHaveCount(0);
 
-  await page.locator('input[type=file]').setInputFiles(path);
+  await page.locator('input[type=file][accept*=json]').setInputFiles(path);
   await expect(page.getByText(/^Wczytano scenariusz „Ping w sieci LAN”/)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Ping w sieci LAN' })).toBeVisible();
   await expect(page.getByText('SW1', { exact: true })).toBeVisible();

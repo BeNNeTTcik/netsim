@@ -1693,6 +1693,8 @@ export function simToOs(d: Device, line: string): string | null {
   const q = (s: string) => `"${s.replace(/"/g, "'")}"`;
   switch (v) {
     case 'os':
+    case 'ports':
+      // system i karty sieciowe to wyposażenie komputera, nie polecenie
       return '';
     case 'set':
       if (a0 === 'hostname') return w ? '' : `sudo hostnamectl set-hostname ${a1}`;

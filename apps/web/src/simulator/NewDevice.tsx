@@ -1,6 +1,6 @@
 // © 2026 Mateusz Dampc. Wszelkie prawa zastrzeżone. Szczegóły: plik LICENSE.
-// Okno dodawania routera albo przełącznika: rodzaj i liczba interfejsów przed wstawieniem na schemat.
-// Przeciągnięcie kafelka na schemat wstawia urządzenie od razu, z układem domyślnym.
+// Okno dodawania routera, przełącznika albo serwera: rodzaj i liczba interfejsów przed wstawieniem na schemat
+// (po kliknięciu kafelka i po upuszczeniu go na schemat).
 import { useEffect, useRef, useState } from 'react';
 import { TYPE_LABEL, defaultLayout, layoutError, layoutNames, shortIfName, type DeviceType, type PortLayout } from '@netsim/engine/model';
 import styles from './styles.module.css';

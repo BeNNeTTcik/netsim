@@ -85,6 +85,7 @@ export function pasteClip(net: Network, clip: Clip, keep: KeepConfig, dx: number
     if (a && b && getDev(net, a) && getDev(net, b)) {
       const r = connect(net, a, b, l.a.iface, l.b.iface);
       if (typeof r !== 'string' && l.loss) r.loss = l.loss;
+      if (typeof r !== 'string' && l.bends?.length) r.bends = l.bends.map((p) => ({ x: Math.round(p.x + dx), y: Math.round(p.y + dy) }));
     }
   }
   return out;
