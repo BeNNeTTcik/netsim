@@ -1,0 +1,7 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["apps/web/src/main.tsx", "packages/engine/tests/*.ts", "e2e/**/*.ts", "scripts/*.mjs"],
+  "project": ["apps/web/src/**/*.{ts,tsx}", "packages/engine/src/**/*.ts"],
+  "ignore": ["apps/web/src/docs/Schematy.tsx"],
+  "ignoreExportsUsedInFile": true
+}

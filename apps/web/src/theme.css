@@ -1,0 +1,47 @@
+/* Zmienne motywu, z których korzysta symulator (nazwy --ifm-* zostały z Docusaurusa / Infima). */
+:root,
+html[data-theme='light'] {
+  --ifm-background-color: #fbfbfd;
+  --ifm-background-surface-color: #ffffff;
+  --ifm-font-color-base: #1c1e21;
+  --ifm-color-primary: #2e8555;
+  --ifm-button-color: #ffffff;
+  --ifm-color-emphasis-100: #f2f4f7;
+  --ifm-color-emphasis-200: #e7eaee;
+  --ifm-color-emphasis-300: #d6d9de;
+  --ifm-color-emphasis-500: #9aa1ab;
+  --ifm-color-emphasis-600: #5f6672;
+  --ifm-color-emphasis-700: #444950;
+  --ifm-z-index-fixed: 200;
+  --ifm-font-family-base: system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, sans-serif;
+  --ifm-font-family-monospace: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+
+html[data-theme='dark'] {
+  --ifm-background-color: #1b1b1d;
+  --ifm-background-surface-color: #242526;
+  --ifm-font-color-base: #e3e3e3;
+  --ifm-color-primary: #25c2a0;
+  --ifm-button-color: #1b1b1d;
+  --ifm-color-emphasis-100: #2c2d30;
+  --ifm-color-emphasis-200: #353639;
+  --ifm-color-emphasis-300: #444950;
+  --ifm-color-emphasis-500: #7a8089;
+  --ifm-color-emphasis-600: #a8adb5;
+  --ifm-color-emphasis-700: #c4c8ce;
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--ifm-background-color);
+  color: var(--ifm-font-color-base);
+  font-family: var(--ifm-font-family-base);
+}

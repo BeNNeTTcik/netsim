@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "../../.tsbuild/web",
+    "jsx": "react-jsx",
+    "types": ["vite/client", "node"],
+    "paths": {
+      "@netsim/engine/scenarios": ["../../packages/engine/src/scenarios/index.ts"],
+      "@netsim/engine/*": ["../../packages/engine/src/*"]
+    }
+  },
+  "include": ["src", "vite.config.ts"],
+  "references": [{ "path": "../../packages/engine" }]
+}

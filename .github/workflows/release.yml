@@ -1,0 +1,72 @@
+name: Release i wdrożenie
+
+# Na każdy push do main release-please aktualizuje PR „chore(main): release x.y.z” (wersja + CHANGELOG
+# z conventional commits). Scalenie tego PR tworzy tag i release na GitHubie, a ten workflow wdraża
+# zbudowaną aplikację na GitHub Pages. Ręczne uruchomienie (workflow_dispatch) wdraża bieżący main.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      released: ${{ steps.rp.outputs.release_created }}
+      version: ${{ steps.rp.outputs.version }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  deploy:
+    needs: release-please
+    if: needs.release-please.outputs.released == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    env:
+      BASE_PATH: /${{ github.event.repository.name }}/
+      VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+      VITE_SENTRY_ENV: production
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run verify
+      # mapy źródeł trafiają tylko do Sentry (czytelne stosy błędów), nie na publiczną stronę
+      - name: Wydanie w Sentry i mapy źródeł
+        if: env.SENTRY_AUTH_TOKEN != ''
+        uses: getsentry/action-release@v3
+        env:
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+        with:
+          environment: production
+          release: netsim@${{ needs.release-please.outputs.version || github.sha }}
+          sourcemaps: ./dist
+      - run: find dist -name '*.map' -delete
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: pages
+        uses: actions/deploy-pages@v5

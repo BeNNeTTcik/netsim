@@ -1,0 +1,29 @@
+name: Monitoring produkcji
+
+# Monitoring syntetyczny: co godzinę te same testy E2E na wdrożonej stronie.
+# Niepowodzenie = czerwony workflow + e-mail z GitHuba do właściciela repozytorium.
+# Adres strony ustawiasz w zmiennej repozytorium PRODUCTION_URL (Settings → Variables).
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: vars.PRODUCTION_URL != ''
+    runs-on: ubuntu-latest
+    env:
+      E2E_BASE_URL: ${{ vars.PRODUCTION_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

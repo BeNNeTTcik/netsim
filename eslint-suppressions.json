@@ -1,0 +1,34 @@
+{
+  "apps/web/src/simulator/DeviceWindow.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 2
+    }
+  },
+  "apps/web/src/simulator/Simulator.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/immutability": {
+      "count": 4
+    },
+    "react-hooks/purity": {
+      "count": 3
+    },
+    "react-hooks/refs": {
+      "count": 36
+    },
+    "react-hooks/use-memo": {
+      "count": 2
+    }
+  },
+  "apps/web/src/simulator/icons.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 1
+    }
+  },
+  "apps/web/src/simulator/notes.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 4
+    }
+  }
+}

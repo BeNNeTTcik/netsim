@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.tsbuild/
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+.env
+.env.local
+.DS_Store
+Thumbs.db
+
+# zrzuty ekranu UI (npm run ui:shots)
+.shots/
+feature.md

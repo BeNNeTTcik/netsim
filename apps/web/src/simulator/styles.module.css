@@ -1,0 +1,2917 @@
+/* © 2026 Mateusz Dampc. Wszelkie prawa zastrzeżone. Szczegóły: plik LICENSE.
+   Style symulatora. Kolory biorą się z motywu Docusaurusa (Infima: --ifm-*),
+   więc komponent sam dopasowuje się do trybu jasnego i ciemnego.
+   Układ: góra – scenariusze i urządzenia; środek – obszar roboczy + panel boczny;
+   dół – lista zdarzeń obok diagramu sekwencji. */
+
+.root {
+  --sim-bg: var(--ifm-background-surface-color, var(--ifm-background-color, #ffffff));
+  --sim-canvas: var(--ifm-background-color, #fbfbfd);
+  --sim-fg: var(--ifm-font-color-base, #1c1e21);
+  --sim-muted: var(--ifm-color-emphasis-600, #5f6672);
+  --sim-border: var(--ifm-color-emphasis-300, #d6d9de);
+  --sim-soft: var(--ifm-color-emphasis-100, #f2f4f7);
+  --sim-soft2: var(--ifm-color-emphasis-200, #e7eaee);
+  --sim-primary: var(--ifm-color-primary, #2e8555);
+  --sim-primary-fg: var(--ifm-button-color, #ffffff);
+  --sim-mono: var(--ifm-font-family-monospace, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  --sim-radius: var(--sim-r-lg);
+  /* skala (skill ui-symulatora / atomic-design): wartości poza nią to sygnał, że brakuje tokenu albo atomu */
+  --sim-fs-xs: 11px; /* etykiety, podpisy, znaczniki */
+  --sim-fs-sm: 12px; /* tabele, teksty pomocnicze */
+  --sim-fs-md: 13px; /* treść, przyciski, pola */
+  --sim-fs-lg: 15px; /* tytuły okien i dialogów */
+  --sim-fs-canvas: 10.5px; /* podpisy na schemacie i diagramie (skalują się z powiększeniem) */
+  --sim-r-xs: 4px; /* znaczniki w tekście (kod, „auto”) */
+  --sim-r-sm: 6px; /* kontrolki */
+  --sim-r-md: 8px; /* karty, sekcje, menu */
+  --sim-r-lg: 12px; /* okna */
+  --sim-r-pill: 999px; /* chipy */
+  --sim-sp-1: 4px;
+  --sim-sp-2: 8px;
+  --sim-sp-3: 12px;
+  --sim-sp-4: 16px;
+  --sim-sp-5: 24px;
+  --sim-control-h: 28px; /* wysokość przycisku, pola i selectu w jednym wierszu */
+  /* warstwy: schemat < notatki < wybory na schemacie < menu < okna modalne */
+  --sim-z-raised: 1;
+  --sim-z-note: 5;
+  --sim-z-overlay: 8500;
+  --sim-z-picker: 9000;
+  --sim-z-menu: 9500;
+  --sim-z-dialog: 10000;
+  --sim-good: #16a34a;
+  --sim-bad: #dc2626;
+
+  container: netsim / inline-size;
+  margin: 1rem 0;
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-radius);
+  background: var(--sim-bg);
+  color: var(--sim-fg);
+  font-size: var(--sim-fs-md);
+  line-height: 1.4;
+  overflow: hidden;
+}
+
+.frame {
+  display: flex;
+  flex-direction: column;
+  height: var(--sim-h, 860px);
+  min-height: 680px;
+}
+
+.fill {
+  height: 100%;
+  margin: 0;
+  overflow-y: auto;
+}
+
+.fill .frame {
+  height: 100%;
+  min-height: 600px;
+}
+
+.root *,
+.root *::before,
+.root *::after {
+  box-sizing: border-box;
+}
+
+.root table {
+  display: table;
+  margin: 0;
+  width: 100%;
+  border-collapse: collapse;
+  overflow: visible;
+}
+
+.root table tr {
+  background: transparent;
+  border: 0;
+}
+
+.root table th,
+.root table td {
+  border: 0;
+  padding: 3px 6px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.root code {
+  font-family: var(--sim-mono);
+  font-size: 0.86em;
+  padding: 0 3px;
+  border: 0;
+  background: var(--sim-soft);
+  border-radius: var(--sim-r-xs);
+  vertical-align: baseline;
+  word-break: break-all;
+}
+
+.root h3,
+.root h4,
+.root h5 {
+  margin: 0.6em 0 0.35em;
+}
+
+.root p {
+  margin: 0 0 0.6em;
+}
+
+.root ol,
+.root ul {
+  margin: 0 0 0.6em;
+  padding-left: 1.3em;
+}
+
+.root input,
+.root select {
+  font: inherit;
+  font-size: var(--sim-fs-md);
+  color: var(--sim-fg);
+  background: var(--sim-bg);
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-sm);
+  padding: var(--sim-sp-1) 6px;
+  min-width: 0;
+}
+
+.root input[type='checkbox'],
+.root input[type='range'] {
+  padding: 0;
+}
+
+/* pole i select w wierszu z przyciskiem: ta sama wysokość co atom Button (tylko formularze i okna dialogowe –
+   nie terminal, nie pole nazwy urządzenia i nie notatki na schemacie) */
+.form :is(input:not([type='checkbox']):not([type='range']):not([type='radio']), select),
+.setDialog :is(input:not([type='checkbox']):not([type='range']):not([type='radio']), select) {
+  min-height: var(--sim-control-h);
+}
+
+.root input:focus-visible,
+.root select:focus-visible,
+.root button:focus-visible {
+  outline: 2px solid var(--sim-primary);
+  outline-offset: 1px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.muted {
+  color: var(--sim-muted);
+}
+
+.good {
+  color: var(--sim-good);
+  font-weight: 600;
+}
+
+.bad {
+  color: var(--sim-bad);
+  font-weight: 600;
+}
+
+.small {
+  font-size: var(--sim-fs-xs) !important;
+}
+
+/* ---------- górne paski ---------- */
+
+.topbar,
+.devbar,
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--sim-sp-2);
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--sim-border);
+}
+
+.topbar {
+  background: var(--sim-soft2);
+}
+
+.devbar {
+  background: var(--sim-soft);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sim-primary);
+  font-size: var(--sim-fs-lg);
+  margin-right: 6px;
+}
+
+.brand strong {
+  color: var(--sim-fg);
+}
+
+.lockedTitle {
+  font-weight: 600;
+}
+
+.barLabel {
+  font-size: var(--sim-fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sim-muted);
+}
+
+.cases {
+  display: flex;
+  align-items: center;
+  gap: var(--sim-sp-1);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.case {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: inherit;
+  font-size: var(--sim-fs-md);
+  white-space: nowrap;
+  padding: 3px 10px 3px var(--sim-sp-1);
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-pill);
+  background: var(--sim-bg);
+  color: var(--sim-fg);
+  cursor: pointer;
+}
+
+.case:hover {
+  border-color: var(--sim-primary);
+}
+
+.caseNo {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--sim-soft2);
+  font-size: var(--sim-fs-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.caseOn,
+.caseOn:hover {
+  background: var(--sim-primary);
+  border-color: var(--sim-primary);
+  color: var(--sim-primary-fg);
+}
+
+.caseOn .caseNo {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sim-sp-1);
+}
+
+.tile {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: var(--sim-fs-md);
+  padding: 3px 10px 3px 6px;
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-md);
+  background: var(--sim-bg);
+  color: var(--sim-fg);
+  cursor: grab;
+}
+
+.tile:hover {
+  border-color: var(--sim-primary);
+  background: var(--sim-soft2);
+}
+
+.tile:active {
+  cursor: grabbing;
+}
+
+.sep {
+  width: 1px;
+  align-self: stretch;
+  background: var(--sim-border);
+  margin: 0 2px;
+}
+
+.group {
+  display: inline-flex;
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-md);
+  overflow: hidden;
+  background: var(--sim-bg);
+}
+
+/* ===== atom: przycisk (ui/Button.tsx) – jedna implementacja dla pasków, okien i dialogów ===== */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sim-sp-1);
+  min-height: var(--sim-control-h);
+  padding: var(--sim-sp-1) var(--sim-sp-2);
+  font: inherit;
+  font-size: var(--sim-fs-md);
+  line-height: 1.2;
+  color: var(--sim-fg);
+  background: var(--sim-bg);
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--sim-soft2);
+}
+
+/* wyłączony: wyraźnie blady, kursor „niedostępne” */
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* wariant główny – jedna akcja główna na sekcję */
+.primary,
+.primary:hover:not(:disabled) {
+  background: var(--sim-primary);
+  border-color: var(--sim-primary);
+  color: var(--sim-primary-fg);
+}
+
+/* stan włączony (narzędzie wybrane, menu otwarte) */
+.btnOn,
+.btnOn:hover:not(:disabled) {
+  background: var(--sim-primary);
+  border-color: var(--sim-primary);
+  color: var(--sim-primary-fg);
+}
+
+.group .btn {
+  border: 0;
+  border-radius: 0;
+  border-right: 1px solid var(--sim-border);
+}
+
+.group .btn:last-of-type {
+  border-right: 0;
+}
+
+/* ---------- menu pakietów ---------- */
+
+.packsWrap {
+  position: relative;
+}
+
+.packsPop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: var(--sim-z-menu);
+  width: min(560px, 92vw);
+  max-height: min(70vh, calc(var(--sim-h, 860px) - 120px));
+  overflow-y: auto;
+  padding: 10px 14px var(--sim-sp-3);
+  background: var(--sim-bg);
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-lg);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.28);
+}
+
+.packsPop h4 {
+  font-size: var(--sim-fs-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--sim-muted);
+}
+
+.profiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+}
+
+.profile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  font: inherit;
+  font-size: var(--sim-fs-sm);
+  padding: 7px 9px;
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-md);
+  background: var(--sim-bg);
+  color: var(--sim-muted);
+  cursor: pointer;
+}
+
+.profile strong {
+  font-size: var(--sim-fs-md);
+  color: var(--sim-fg);
+}
+
+.profile:hover {
+  border-color: var(--sim-primary);
+}
+
+.profileOn {
+  border-color: var(--sim-primary);
+  box-shadow: inset 0 0 0 1px var(--sim-primary);
+  background: var(--sim-soft);
+}
+
+.packList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: var(--sim-sp-1) var(--sim-sp-3);
+  margin-bottom: var(--sim-sp-2);
+}
+
+.packItem {
+  display: flex;
+  gap: var(--sim-sp-2);
+  align-items: flex-start;
+  font-size: var(--sim-fs-md);
+  padding: var(--sim-sp-1) 2px;
+  cursor: pointer;
+}
+
+.packItem input {
+  margin-top: 3px;
+}
+
+.packItem em {
+  font-style: normal;
+  color: var(--sim-muted);
+  font-size: var(--sim-fs-sm);
+}
+
+/* ---------- rozwijane menu paska (Sieć / Edytuj / Scenariusze) ---------- */
+.menuWrap {
+  position: relative;
+}
+
+.menuPop {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: var(--sim-z-menu);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 240px;
+  max-height: min(70vh, calc(var(--sim-h, 860px) - 120px));
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--sim-bg);
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-lg);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.28);
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: var(--sim-sp-2);
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  font-size: var(--sim-fs-md);
+  padding: var(--sim-sp-2) 10px;
+  border: 0;
+  border-radius: var(--sim-r-md);
+  background: transparent;
+  color: var(--sim-fg);
+  cursor: pointer;
+}
+
+.menuItem:hover {
+  background: var(--sim-soft);
+}
+
+.menuItem:disabled {
+  color: var(--sim-muted);
+  background: transparent;
+  cursor: default;
+}
+
+/* skrót klawiszowy w menu */
+.kbd {
+  margin-left: auto;
+  font-family: var(--sim-mono);
+  font-size: var(--sim-fs-xs);
+  color: var(--sim-muted);
+}
+
+.menuItemOn {
+  background: var(--sim-soft);
+  box-shadow: inset 0 0 0 1px var(--sim-primary);
+}
+
+.menuItemWarn {
+  color: #b91c1c;
+}
+
+/* ---------- środek ---------- */
+
+.middle {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.canvasWrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--sim-canvas);
+}
+
+.vsplit,
+.hsplit {
+  flex-shrink: 0;
+  background: var(--sim-soft);
+  touch-action: none;
+}
+
+.vsplit {
+  width: 6px;
+  cursor: col-resize;
+  border-left: 1px solid var(--sim-border);
+}
+
+.hsplit {
+  height: 6px;
+  cursor: row-resize;
+  border-top: 1px solid var(--sim-border);
+}
+
+.vsplit:hover,
+.hsplit:hover {
+  background: var(--sim-primary);
+}
+
+.scroller {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: auto;
+  scrollbar-color: var(--sim-border) var(--sim-soft);
+}
+
+.scroller::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+.scroller::-webkit-scrollbar-track {
+  background: var(--sim-soft);
+}
+
+.scroller::-webkit-scrollbar-thumb {
+  background: var(--sim-border);
+  border-radius: var(--sim-r-sm);
+  border: 2px solid var(--sim-soft);
+}
+
+.scroller::-webkit-scrollbar-thumb:hover {
+  background: var(--sim-muted);
+}
+
+.canvas {
+  display: block;
+  max-width: none;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.canvasPan {
+  cursor: grabbing;
+}
+
+.zoomBar {
+  position: absolute;
+  right: 22px;
+  bottom: 22px;
+  display: flex;
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-md);
+  overflow: hidden;
+  background: var(--sim-bg);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+}
+
+.zoomBar button {
+  font: inherit;
+  font-size: var(--sim-fs-md);
+  min-width: 32px;
+  padding: var(--sim-sp-1) var(--sim-sp-2);
+  border: 0;
+  border-right: 1px solid var(--sim-border);
+  background: var(--sim-bg);
+  color: var(--sim-fg);
+  cursor: pointer;
+}
+
+.zoomBar button:last-child {
+  border-right: 0;
+}
+
+.zoomBar button:hover {
+  background: var(--sim-soft2);
+}
+
+.zoomVal {
+  font-variant-numeric: tabular-nums;
+  min-width: 52px !important;
+}
+
+.canvasTool {
+  cursor: crosshair;
+}
+
+.gridLine {
+  stroke: var(--sim-soft2);
+  stroke-width: 1;
+}
+
+.gridMajor {
+  stroke: var(--sim-border);
+  stroke-width: 1;
+  opacity: 0.7;
+}
+
+.gridEdge {
+  stroke: var(--sim-border);
+  stroke-width: 1;
+  stroke-dasharray: 8 6;
+}
+
+.emptyCanvas {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sim-sp-1);
+  padding: var(--sim-sp-5);
+  text-align: center;
+  color: var(--sim-muted);
+  pointer-events: none;
+}
+
+.emptyCanvas strong {
+  color: var(--sim-fg);
+  font-size: var(--sim-fs-lg);
+}
+
+.link {
+  stroke: var(--sim-muted);
+  stroke-width: 2.5;
+  transition: stroke 0.15s;
+}
+
+.linkDel {
+  cursor: pointer;
+}
+
+.linkDel:hover .link {
+  stroke: var(--sim-bad);
+}
+
+.linkGhost {
+  stroke: var(--sim-primary);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+  pointer-events: none;
+}
+
+.portLabel {
+  font-size: var(--sim-fs-canvas);
+  fill: var(--sim-muted);
+  font-family: var(--sim-mono);
+  pointer-events: none;
+}
+
+.dev {
+  cursor: grab;
+}
+
+.devDel {
+  cursor: pointer;
+}
+
+.devHalo {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 2;
+}
+
+.dev:hover .devHalo {
+  fill: var(--sim-soft2);
+}
+
+.devDel:hover .devHalo {
+  stroke: var(--sim-bad);
+}
+
+.devSel .devHalo {
+  fill: color-mix(in srgb, var(--sim-primary) 10%, transparent);
+  stroke: var(--sim-primary);
+  stroke-dasharray: 4 3;
+}
+
+.linkSel .link {
+  stroke: var(--sim-primary);
+  stroke-width: 4;
+}
+
+.selBand {
+  fill: var(--sim-primary);
+  fill-opacity: 0.06;
+  stroke: var(--sim-primary);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.devLinking .devHalo {
+  stroke: var(--sim-primary);
+  stroke-dasharray: 5 4;
+}
+
+.devBusy {
+  stroke: var(--sim-primary);
+  fill: var(--sim-soft2);
+}
+
+.devName {
+  font-size: var(--sim-fs-md);
+  font-weight: 700;
+  fill: var(--sim-fg);
+}
+
+.devIp {
+  font-size: var(--sim-fs-canvas);
+  fill: var(--sim-muted);
+  font-family: var(--sim-mono);
+}
+
+.packet {
+  cursor: pointer;
+}
+
+.packetLabel {
+  font-size: var(--sim-fs-canvas);
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--sim-canvas);
+  stroke-width: 3px;
+}
+
+.hintBar {
+  position: absolute;
+  left: 10px;
+  bottom: 20px;
+  max-width: calc(100% - 260px);
+  padding: var(--sim-sp-1) 10px;
+  border-radius: var(--sim-r-pill);
+  background: var(--sim-bg);
+  border: 1px solid var(--sim-border);
+  color: var(--sim-muted);
+  font-size: var(--sim-fs-md);
+  pointer-events: none;
+}
+
+/* ---------- okna urządzeń ---------- */
+
+.win {
+  position: absolute;
+  width: 600px;
+  height: 400px;
+  min-width: 360px;
+  min-height: 240px;
+  max-width: calc(100% - 8px);
+  max-height: calc(100% - 8px);
+  display: flex;
+  flex-direction: column;
+  resize: both;
+  overflow: hidden;
+  background: var(--sim-bg);
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-lg);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
+}
+
+.winCompact {
+  left: 4px !important;
+  right: 4px;
+  top: 4px !important;
+  width: auto;
+  min-width: 0;
+  height: calc(100% - 8px);
+  resize: none;
+}
+
+.winTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--sim-sp-2);
+  padding: 5px 6px 5px 10px;
+  background: var(--sim-soft2);
+  border-bottom: 1px solid var(--sim-border);
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+
+.nameInput {
+  width: 9em;
+  padding: 1px 6px !important;
+  font-weight: 700;
+}
+
+.winBtn {
+  font: inherit;
+  width: 26px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--sim-r-sm);
+  background: transparent;
+  color: var(--sim-fg);
+  cursor: pointer;
+}
+
+.winBtn:hover {
+  background: var(--sim-border);
+}
+
+.winBody {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.winNav {
+  display: flex;
+  flex-direction: column;
+  width: 134px;
+  flex-shrink: 0;
+  padding: 6px;
+  gap: 2px;
+  border-right: 1px solid var(--sim-border);
+  background: var(--sim-soft);
+  overflow-y: auto;
+}
+
+.winNav button {
+  font: inherit;
+  font-size: var(--sim-fs-md);
+  text-align: left;
+  padding: 5px var(--sim-sp-2);
+  border: 0;
+  border-radius: var(--sim-r-sm);
+  background: transparent;
+  color: var(--sim-fg);
+  cursor: pointer;
+}
+
+.winNav button:hover {
+  background: var(--sim-soft2);
+}
+
+.winNav button.navOn,
+.winNav button.navOn:hover {
+  background: var(--sim-primary);
+  color: var(--sim-primary-fg);
+}
+
+/* atom zakładek (ui/Tabs.tsx): wygaszona krawędź, gdy część zakładek jest poza widokiem */
+.tabsMoreEnd {
+  mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+}
+
+.tabsMoreStart {
+  mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent);
+}
+
+.tabsMoreStart.tabsMoreEnd {
+  mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+}
+
+.winContent {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: var(--sim-sp-2) 10px;
+}
+
+.winFoot {
+  padding: var(--sim-sp-1) 10px;
+  font-size: var(--sim-fs-sm);
+  border-top: 1px solid var(--sim-border);
+  background: var(--sim-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.winCompact .winBody {
+  flex-direction: column;
+}
+
+.winCompact .winNav {
+  flex-direction: row;
+  width: auto;
+  overflow-x: auto;
+  border-right: 0;
+  border-bottom: 1px solid var(--sim-border);
+}
+
+.winCompact .winNav button {
+  white-space: nowrap;
+}
+
+.panel h5 {
+  font-size: var(--sim-fs-md);
+  margin: var(--sim-sp-1) 0;
+}
+
+.gridWrap {
+  overflow-x: auto;
+  margin-bottom: var(--sim-sp-2);
+}
+
+.grid {
+  font-size: var(--sim-fs-md);
+}
+
+.grid thead th {
+  font-weight: 600;
+  color: var(--sim-muted);
+  border-bottom: 1px solid var(--sim-border) !important;
+  white-space: nowrap;
+}
+
+.grid tbody tr:nth-child(even) {
+  background: var(--sim-soft);
+}
+
+.grid td {
+  vertical-align: middle !important;
+}
+
+.grid select {
+  padding: 1px var(--sim-sp-1);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sim-sp-2);
+  margin: 6px 0;
+  padding: var(--sim-sp-2);
+  border: 1px dashed var(--sim-border);
+  border-radius: var(--sim-r-md);
+}
+
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--sim-fs-sm);
+  color: var(--sim-muted);
+}
+
+.form label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  padding-bottom: 5px;
+}
+
+.calc {
+  font-family: var(--sim-mono);
+  font-size: var(--sim-fs-sm);
+  color: var(--sim-primary);
+}
+
+.dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.dotUp {
+  background: var(--sim-good);
+}
+
+.dotWarn {
+  background: #f59e0b;
+}
+
+.dotOff {
+  background: var(--sim-bad);
+}
+
+.dotIdle {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--sim-muted);
+}
+
+/* przeglądarka w oknie komputera */
+.browser {
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-md);
+  overflow: hidden;
+}
+
+.browserBar {
+  display: flex;
+  align-items: center;
+  gap: var(--sim-sp-2);
+  padding: 5px var(--sim-sp-2);
+  background: var(--sim-soft2);
+  font-size: var(--sim-fs-md);
+}
+
+.browserWarn {
+  padding: 6px 10px;
+  background: #fef3c7;
+  color: #78350f;
+  font-size: var(--sim-fs-md);
+}
+
+.browserPage {
+  padding: var(--sim-sp-3) 14px;
+  min-height: 90px;
+  white-space: pre-wrap;
+  background: var(--sim-bg);
+}
+
+/* ---------- terminal ---------- */
+
+.term {
+  height: 100%;
+  min-height: 200px;
+  overflow-y: auto;
+  padding: var(--sim-sp-2) 10px;
+  border-radius: var(--sim-r-md);
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: var(--sim-mono);
+  font-size: var(--sim-fs-md);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  cursor: text;
+}
+
+.termMini {
+  height: auto;
+  min-height: 80px;
+  max-height: 200px;
+  margin-top: 6px;
+}
+
+.termLine {
+  display: flex;
+  gap: 6px;
+}
+
+.termLine span {
+  color: #4ade80;
+  white-space: nowrap;
+}
+
+.termLine input {
+  flex: 1;
+  border: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  color: #f8fafc !important;
+  font-family: var(--sim-mono) !important;
+  font-size: var(--sim-fs-md) !important;
+  outline: none !important;
+}
+
+.t_cmd {
+  color: #4ade80;
+}
+
+.t_out {
+  color: #e2e8f0;
+}
+
+.t_err {
+  color: #fca5a5;
+}
+
+.t_hint {
+  color: #93c5fd;
+}
+
+.t_hint::before {
+  content: 'ⓘ ';
+}
+
+/* tryby systemu: czerwony nagłówek „styl systemu …”, wskazówki („sugestia:”, „pomoc:”) na niebiesko */
+.t_os {
+  color: #f87171;
+  font-weight: 700;
+}
+
+.t_tip {
+  color: #93c5fd;
+}
+
+/* przycisk „więcej / mniej” przy dłuższym objaśnieniu (atom MoreText) */
+.moreBtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sim-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* edytor pliku (nano) – w barwach terminala */
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  min-height: 260px;
+  padding: var(--sim-sp-2) 10px;
+  border-radius: var(--sim-r-md);
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: var(--sim-mono);
+  font-size: var(--sim-fs-md);
+}
+
+.editorHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sim-sp-2);
+}
+
+.editorPath {
+  color: #4ade80;
+  font-weight: 700;
+}
+
+.editorBadge {
+  padding: 0 6px;
+  border-radius: var(--sim-r-xs);
+  background: #1e293b;
+  color: #fbbf24;
+  font-size: var(--sim-fs-sm);
+}
+
+.editorArea {
+  flex: 1;
+  min-height: 160px;
+  resize: none;
+  padding: var(--sim-sp-2);
+  border: 1px solid #334155;
+  border-radius: var(--sim-r-sm);
+  background: #020617;
+  color: #f8fafc;
+  font: inherit;
+  line-height: 1.45;
+  tab-size: 2;
+}
+
+.editorArea:focus-visible {
+  outline: 2px solid var(--sim-primary);
+  outline-offset: 1px;
+}
+
+.editorArea:read-only {
+  color: #cbd5e1;
+}
+
+.editorMsg {
+  max-height: 96px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+}
+
+.editorFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sim-sp-2);
+}
+
+.editorKeys {
+  margin-right: auto;
+  color: #94a3b8;
+  font-size: var(--sim-fs-sm);
+}
+
+.osTag {
+  font-size: var(--sim-fs-canvas);
+  font-weight: 700;
+  fill: var(--sim-muted);
+  letter-spacing: 0.02em;
+}
+
+.osSel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sim-sp-1);
+  margin-left: var(--sim-sp-2);
+  font-size: var(--sim-fs-sm);
+  color: var(--sim-muted);
+}
+
+.osSel select {
+  font: inherit;
+  font-size: var(--sim-fs-sm);
+  padding: 1px var(--sim-sp-1);
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-sm);
+  background: var(--sim-bg);
+  color: var(--sim-fg);
+}
+
+/* ---------- wybór portu przy kablu ---------- */
+
+.portPick {
+  position: absolute;
+  z-index: var(--sim-z-picker);
+  display: flex;
+  flex-direction: column;
+  background: var(--sim-bg);
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-lg);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.25);
+  overflow: hidden;
+}
+
+/* okno wyboru stanu początkowego scenariusza */
+.startPick {
+  position: absolute;
+  inset: 0;
+  z-index: var(--sim-z-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sim-sp-4);
+  background: rgba(127, 127, 127, 0.25);
+  background: color-mix(in srgb, var(--sim-bg) 55%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+.startPickBox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(560px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: var(--sim-sp-4);
+  background: var(--sim-bg);
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-lg);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.25);
+}
+
+.startPickBox h4 {
+  margin: 0;
+  font-size: var(--sim-fs-lg);
+}
+
+.startPickBox p {
+  margin: 0;
+  font-size: var(--sim-fs-md);
+}
+
+.startPickBox > .btn {
+  align-self: flex-end;
+}
+
+.startPickList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.startPickItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 9px var(--sim-sp-3);
+  font: inherit;
+  font-size: var(--sim-fs-md);
+  text-align: left;
+  color: var(--sim-fg);
+  background: transparent;
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-md);
+  cursor: pointer;
+}
+
+.startPickItem:hover,
+.startPickItem:focus-visible {
+  border-color: var(--sim-primary);
+  background: var(--sim-soft2);
+}
+
+.startPickItem span {
+  color: var(--sim-muted);
+}
+
+.startPickOn {
+  border-color: var(--sim-primary);
+  box-shadow: inset 3px 0 0 var(--sim-primary);
+}
+
+.portHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px var(--sim-sp-1) 5px 10px;
+  background: var(--sim-soft2);
+  border-bottom: 1px solid var(--sim-border);
+  font-size: var(--sim-fs-md);
+}
+
+.portList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  overflow-y: auto;
+}
+
+.portAuto,
+.portItem {
+  display: flex;
+  align-items: center;
+  gap: var(--sim-sp-2);
+  width: 100%;
+  font: inherit;
+  font-size: var(--sim-fs-md);
+  text-align: left;
+  padding: 5px var(--sim-sp-2);
+  border: 1px solid transparent;
+  border-radius: var(--sim-r-sm);
+  background: transparent;
+  color: var(--sim-fg);
+  cursor: pointer;
+}
+
+.portAuto {
+  border-color: var(--sim-border);
+  justify-content: center;
+  margin-bottom: var(--sim-sp-1);
+}
+
+.portAuto:hover:not(:disabled),
+.portItem:hover:not(:disabled) {
+  background: var(--sim-soft2);
+  border-color: var(--sim-primary);
+}
+
+.portItem:disabled,
+.portAuto:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.portInfo {
+  margin-left: auto;
+  color: var(--sim-muted);
+  font-size: var(--sim-fs-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- panel boczny ---------- */
+
+.side {
+  display: flex;
+  flex-direction: column;
+  width: var(--side-w, 360px);
+  flex-shrink: 0;
+  min-height: 0;
+}
+
+.sideBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px var(--sim-sp-3);
+}
+
+.tasks ol {
+  padding-left: 1.2em;
+}
+
+.tasks li {
+  margin-bottom: var(--sim-sp-2);
+}
+
+.tasks label {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.tasks input {
+  margin-top: 3px;
+}
+
+.tasks details {
+  margin: 3px 0 0 22px;
+  font-size: var(--sim-fs-md);
+  color: var(--sim-muted);
+}
+
+.tasks summary {
+  cursor: pointer;
+}
+
+.taskDone > label > span:first-of-type {
+  color: var(--sim-muted);
+  text-decoration: line-through;
+}
+
+.auto {
+  margin-left: auto;
+  font-size: var(--sim-fs-xs);
+  padding: 1px 5px;
+  border-radius: var(--sim-r-xs);
+  background: var(--sim-soft2);
+  color: var(--sim-muted);
+}
+
+.help li {
+  margin-bottom: var(--sim-sp-1);
+}
+
+/* formularz nauczyciela: opis i zadania scenariusza (LessonEditor.tsx) */
+.lesson {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sim-sp-2);
+  padding: var(--sim-sp-3);
+  font-size: var(--sim-fs-md);
+}
+
+.lesson h3,
+.lesson h4,
+.lesson p {
+  margin: 0;
+}
+
+.lessonField {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--sim-fs-sm);
+  color: var(--sim-muted);
+}
+
+.lessonField :is(input, select, textarea) {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.lesson textarea {
+  font: inherit;
+  font-size: var(--sim-fs-md);
+  color: var(--sim-fg);
+  background: var(--sim-bg);
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-sm);
+  padding: var(--sim-sp-1) var(--sim-sp-2);
+  resize: vertical;
+}
+
+.lessonTasks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sim-sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lessonTask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sim-sp-2);
+  padding: var(--sim-sp-2);
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-md);
+  background: var(--sim-soft);
+}
+
+.lessonTaskHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.lessonIcon {
+  min-width: 26px;
+  padding: 2px var(--sim-sp-1);
+  border: none;
+  border-radius: var(--sim-r-sm);
+  background: transparent;
+  color: var(--sim-muted);
+  cursor: pointer;
+}
+
+.lessonIcon:hover:not(:disabled) {
+  background: var(--sim-soft2);
+  color: var(--sim-fg);
+}
+
+.lessonIcon:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.lessonCheck {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--sim-sp-2);
+  padding-left: var(--sim-sp-2);
+  border-left: 2px solid var(--sim-primary);
+}
+
+.lessonProblem {
+  color: var(--sim-bad);
+  font-size: var(--sim-fs-sm);
+}
+
+.lessonFoot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sim-sp-2);
+  padding-top: var(--sim-sp-2);
+  border-top: 1px solid var(--sim-border);
+}
+
+.lessonRemove {
+  margin-right: auto;
+  color: var(--sim-bad);
+}
+
+.lessonEditBtn {
+  align-self: flex-start;
+  margin-top: var(--sim-sp-2);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sim-sp-1);
+}
+
+/* ---------- szczegóły pakietu ---------- */
+
+.empty {
+  color: var(--sim-muted);
+  padding: 10px var(--sim-sp-1);
+}
+
+.details {
+  font-size: var(--sim-fs-md);
+}
+
+.detailsHead {
+  display: flex;
+  gap: var(--sim-sp-2);
+  align-items: center;
+  margin-bottom: 2px;
+}
+
+.chipLink {
+  text-decoration: none;
+}
+
+.chipLink:hover,
+.chipLink:focus-visible {
+  color: #fff;
+  text-decoration: underline;
+  outline-offset: 2px;
+}
+
+.chip {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: var(--sim-r-pill);
+  color: #fff;
+  font-size: var(--sim-fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.encap {
+  display: flex;
+  margin: 10px 0;
+  border-radius: var(--sim-r-sm);
+  overflow: hidden;
+  font-size: var(--sim-fs-xs);
+  font-weight: 700;
+  color: #fff;
+}
+
+.encap div {
+  padding: 6px var(--sim-sp-1);
+  text-align: center;
+  border-right: 1px solid rgba(255, 255, 255, 0.5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reason {
+  padding: 6px 10px;
+  margin-bottom: var(--sim-sp-2);
+  border-radius: var(--sim-r-md);
+  background: var(--sim-soft);
+  border-left: 3px solid var(--sim-good);
+}
+
+.reasonBad {
+  border-left-color: var(--sim-bad);
+}
+
+.reason h4 {
+  font-size: var(--sim-fs-md);
+  margin: 2px 0 var(--sim-sp-1);
+}
+
+.reason ul {
+  margin: 0;
+  padding-left: 1.1em;
+}
+
+.layer {
+  padding: 2px 0 2px 10px;
+  margin-bottom: var(--sim-sp-2);
+  border-left: 3px solid;
+}
+
+.layer h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--sim-fs-md);
+  margin: 2px 0 var(--sim-sp-1);
+}
+
+.layerNo {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 var(--sim-sp-1);
+  border-radius: var(--sim-r-xs);
+  color: #fff;
+  font-size: var(--sim-fs-xs);
+  text-align: center;
+}
+
+.fields th {
+  width: 42%;
+  font-weight: 500;
+  color: var(--sim-muted);
+  font-size: var(--sim-fs-md);
+}
+
+.fields td {
+  font-size: var(--sim-fs-md);
+}
+
+.fieldNote {
+  margin-left: 6px;
+  color: var(--sim-muted);
+  font-size: var(--sim-fs-sm);
+}
+
+.payload {
+  margin: 0;
+  padding: 6px var(--sim-sp-2);
+  font-family: var(--sim-mono);
+  font-size: var(--sim-fs-sm);
+  background: var(--sim-soft);
+  border-radius: var(--sim-r-sm);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cipher {
+  color: var(--sim-muted);
+  letter-spacing: 0.02em;
+}
+
+.peek {
+  font-size: var(--sim-fs-md);
+}
+
+.peek summary {
+  cursor: pointer;
+  color: var(--sim-primary);
+  margin-bottom: var(--sim-sp-1);
+}
+
+.about {
+  margin-top: 10px;
+  padding-top: var(--sim-sp-2);
+  border-top: 1px solid var(--sim-border);
+}
+
+.about h4 {
+  font-size: var(--sim-fs-md);
+}
+
+.refs a {
+  color: var(--sim-primary);
+}
+
+/* ---------- dół ---------- */
+
+.bottom {
+  display: flex;
+  flex-direction: column;
+  height: var(--bottom-h, 300px);
+  flex-shrink: 0;
+  min-height: 0;
+}
+
+.bottom .controls {
+  background: var(--sim-soft);
+}
+
+.bottomSplit {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.paneHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--sim-sp-1) 10px;
+  min-height: 30px;
+  font-size: var(--sim-fs-md);
+  font-weight: 600;
+  border-bottom: 1px solid var(--sim-border);
+}
+
+.play {
+  min-width: 40px;
+  justify-content: center;
+  font-weight: 700;
+}
+
+.clock {
+  font-family: var(--sim-mono);
+  font-size: var(--sim-fs-sm);
+  color: var(--sim-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline {
+  flex: 1 1 160px;
+  min-width: 120px;
+  max-width: 520px;
+  accent-color: var(--sim-primary);
+  min-height: 0;
+}
+
+.speedSel {
+  width: auto;
+}
+
+/* menu „Protokoły” (ProtoFilter.tsx) */
+.pf {
+  position: relative;
+}
+
+.pfCount {
+  font-family: var(--sim-mono);
+  font-size: var(--sim-fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.pfPop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: var(--sim-z-menu);
+  width: min(360px, 92vw);
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+  padding: var(--sim-sp-2) var(--sim-sp-3) var(--sim-sp-3);
+  background: var(--sim-bg);
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-md);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.28);
+}
+
+.pfHead {
+  display: flex;
+  gap: var(--sim-sp-2);
+  padding-bottom: var(--sim-sp-2);
+  border-bottom: 1px solid var(--sim-border);
+}
+
+.pfGroup {
+  padding: var(--sim-sp-2) 0;
+  border-bottom: 1px solid var(--sim-border);
+}
+
+.pfGroup:last-child {
+  border-bottom: 0;
+}
+
+.pfGroupRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sim-sp-2);
+}
+
+.pfGroupName {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--sim-fs-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pfOnly {
+  font: inherit;
+  font-size: var(--sim-fs-xs);
+  padding: 2px var(--sim-sp-2);
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-pill);
+  background: transparent;
+  color: var(--sim-muted);
+  cursor: pointer;
+}
+
+.pfOnly:hover {
+  color: var(--sim-fg);
+  background: var(--sim-soft2);
+}
+
+.pfChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sim-sp-1);
+  margin: 6px 0 0 22px;
+}
+
+/* chip protokołu: włączony – kolor protokołu, wyłączony – przerywana ramka i przekreślenie */
+.pfChip {
+  font: inherit;
+  font-size: var(--sim-fs-sm);
+  font-weight: 600;
+  padding: 2px var(--sim-sp-2);
+  border: 1px solid var(--c);
+  border-radius: var(--sim-r-pill);
+  background: transparent;
+  color: var(--c);
+  cursor: pointer;
+}
+
+.pfChipOff {
+  border-style: dashed;
+  border-color: var(--sim-border);
+  color: var(--sim-muted);
+  text-decoration: line-through;
+}
+
+.pfGroup .pfNote {
+  margin: 6px 0 0 22px;
+  font-size: var(--sim-fs-xs);
+  color: var(--sim-muted);
+}
+
+.runSel {
+  max-width: 300px;
+  font-weight: 400;
+}
+
+.events {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--sim-sp-2) 6px;
+}
+
+.evTable {
+  font-size: var(--sim-fs-md);
+}
+
+.evTable thead th {
+  position: sticky;
+  top: 0;
+  background: var(--sim-bg);
+  color: var(--sim-muted);
+  font-weight: 600;
+  border-bottom: 1px solid var(--sim-border) !important;
+  z-index: var(--sim-z-raised);
+}
+
+.evTable tbody tr {
+  cursor: pointer;
+}
+
+.evTable tbody tr:hover {
+  background: var(--sim-soft) !important;
+}
+
+.evTable td:first-child {
+  font-variant-numeric: tabular-nums;
+}
+
+.evSel {
+  background: var(--sim-soft2) !important;
+  box-shadow: inset 3px 0 0 var(--sim-primary);
+}
+
+.evLive td {
+  font-weight: 600;
+}
+
+.evSum {
+  width: 60%;
+}
+
+.seq {
+  display: block;
+  margin: 6px 0;
+}
+
+.seqLane {
+  stroke: var(--sim-border);
+  stroke-dasharray: 3 4;
+}
+
+.seqHead {
+  fill: var(--sim-soft2);
+  stroke: var(--sim-border);
+}
+
+.seqHeadText {
+  font-size: var(--sim-fs-sm);
+  font-weight: 700;
+  fill: var(--sim-fg);
+}
+
+.seqPlay {
+  stroke: var(--sim-primary);
+  stroke-width: 1.5;
+  opacity: 0.6;
+}
+
+.seqItem {
+  cursor: pointer;
+  color: var(--sim-fg);
+}
+
+.seqLabel {
+  font-size: var(--sim-fs-canvas);
+  fill: var(--sim-fg);
+  paint-order: stroke;
+  stroke: var(--sim-bg);
+  stroke-width: 3px;
+}
+
+/* ---------- węższe kontenery (np. kolumna dokumentacji, telefon) ---------- */
+
+@container netsim (max-width: 940px) {
+  .frame,
+  .fill .frame {
+    height: auto;
+    min-height: 0;
+  }
+
+  .middle {
+    flex-direction: column;
+  }
+
+  .canvasWrap {
+    flex: none;
+    height: 520px;
+  }
+
+  .side {
+    width: auto;
+    max-height: 440px;
+    border-top: 1px solid var(--sim-border);
+  }
+
+  .vsplit,
+  .hsplit {
+    display: none;
+  }
+
+  .bottom {
+    height: auto;
+    border-top: 1px solid var(--sim-border);
+  }
+
+  .bottomSplit {
+    flex-direction: column;
+  }
+
+  .pane {
+    height: 300px;
+    flex: none !important;
+  }
+
+  .pane + .vsplit + .pane {
+    border-top: 1px solid var(--sim-border);
+  }
+
+  .cases {
+    order: 10;
+    flex-basis: 100%;
+  }
+}
+
+@container netsim (max-width: 640px) {
+  .tlabel,
+  .tile span {
+    display: none;
+  }
+
+  .brand strong {
+    display: none;
+  }
+
+  .canvasWrap {
+    height: 440px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link {
+    transition: none;
+  }
+}
+
+@container netsim (max-width: 640px) {
+  .hintBar {
+    display: none;
+  }
+
+  .zoomBar {
+    right: 16px;
+    bottom: 16px;
+  }
+}
+
+/* ---------- opisy: napisy i obszary ---------- */
+
+.nc_ink {
+  --nc: var(--sim-fg);
+}
+.nc_blue {
+  --nc: #2563eb;
+}
+.nc_green {
+  --nc: #15803d;
+}
+.nc_amber {
+  --nc: #b45309;
+}
+.nc_red {
+  --nc: #dc2626;
+}
+.nc_violet {
+  --nc: #7c3aed;
+}
+
+:global(html[data-theme='dark']) .nc_blue {
+  --nc: #60a5fa;
+}
+:global(html[data-theme='dark']) .nc_green {
+  --nc: #4ade80;
+}
+:global(html[data-theme='dark']) .nc_amber {
+  --nc: #fbbf24;
+}
+:global(html[data-theme='dark']) .nc_red {
+  --nc: #f87171;
+}
+:global(html[data-theme='dark']) .nc_violet {
+  --nc: #a78bfa;
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(html:not([data-theme])) .nc_blue {
+    --nc: #60a5fa;
+  }
+  :global(html:not([data-theme])) .nc_green {
+    --nc: #4ade80;
+  }
+  :global(html:not([data-theme])) .nc_amber {
+    --nc: #fbbf24;
+  }
+  :global(html:not([data-theme])) .nc_red {
+    --nc: #f87171;
+  }
+  :global(html:not([data-theme])) .nc_violet {
+    --nc: #a78bfa;
+  }
+}
+
+.notesOn .note {
+  cursor: move;
+}
+
+.zoneRect {
+  fill: var(--nc);
+  fill-opacity: 0.07;
+  stroke: var(--nc);
+  stroke-width: 1.6;
+  stroke-opacity: 0.85;
+}
+
+.nc_ink .zoneRect {
+  fill-opacity: 0.04;
+}
+
+.zoneLabel {
+  fill: var(--nc);
+  pointer-events: none;
+}
+
+.noteText {
+  fill: var(--nc);
+  pointer-events: none;
+}
+
+.noteSel {
+  fill: none;
+  stroke: var(--sim-primary);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.noteHandle {
+  fill: var(--sim-bg);
+  stroke: var(--sim-primary);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.hNwse {
+  cursor: nwse-resize;
+}
+
+.hNesw {
+  cursor: nesw-resize;
+}
+
+.zoneDraft {
+  fill: var(--sim-primary);
+  fill-opacity: 0.08;
+  stroke: var(--sim-primary);
+  stroke-width: 1.5;
+  stroke-dasharray: 9 6;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.toolT {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+}
+
+.noteEdit {
+  position: absolute;
+  z-index: var(--sim-z-note);
+  margin: 0;
+  padding: 1px var(--sim-sp-1) !important;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif !important;
+  color: var(--nc) !important;
+  background: var(--sim-bg) !important;
+  border: 1.5px dashed var(--sim-primary) !important;
+  border-radius: var(--sim-r-xs) !important;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  white-space: pre;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.15);
+}
+
+.noteBar {
+  position: absolute;
+  z-index: calc(var(--sim-z-note) + 1);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: var(--sim-sp-1);
+  background: var(--sim-bg);
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-md);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.18);
+  white-space: nowrap;
+}
+
+.noteBar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: inherit;
+  font-size: var(--sim-fs-md);
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--sim-r-sm);
+  background: transparent;
+  color: var(--sim-fg);
+  cursor: pointer;
+}
+
+.noteBar button:hover:not(:disabled) {
+  background: var(--sim-soft2);
+}
+
+.noteBar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.noteBar .barOn {
+  background: var(--sim-soft2);
+}
+
+.noteBar .swatch {
+  min-width: 0;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  margin: 0 1px;
+  border-radius: 50%;
+  background: var(--nc);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+
+.noteBar .swatch:hover:not(:disabled) {
+  background: var(--nc);
+  transform: scale(1.12);
+}
+
+.noteBar .swatchOn {
+  outline: 2px solid var(--sim-primary);
+  outline-offset: 2px;
+}
+
+.barSep {
+  width: 1px;
+  height: 20px;
+  margin: 0 3px;
+  background: var(--sim-border);
+}
+
+/* ---------- bezpieczeństwo ---------- */
+
+.secToggles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 6px 14px;
+  margin-bottom: 6px;
+}
+
+.secToggle {
+  display: flex;
+  gap: var(--sim-sp-2);
+  align-items: flex-start;
+  font-size: var(--sim-fs-md);
+  cursor: pointer;
+}
+
+.secToggle input {
+  margin-top: 3px;
+}
+
+.formTitle {
+  align-self: center;
+  font-size: var(--sim-fs-sm);
+  font-weight: 700;
+  color: var(--sim-muted);
+}
+
+/* łuk tunelu na schemacie */
+.tunnelArc {
+  fill: none;
+  stroke: var(--tc);
+  stroke-width: 2.5;
+  stroke-dasharray: 2 7;
+  stroke-linecap: round;
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.tunnelArcHalf {
+  opacity: 0.45;
+}
+
+.tunnelLabel {
+  font-size: var(--sim-fs-xs);
+  font-weight: 700;
+  fill: var(--tc);
+  paint-order: stroke;
+  stroke: var(--sim-canvas);
+  stroke-width: 4px;
+  pointer-events: none;
+}
+
+/* minimalna stopka z informacją o prawach autorskich */
+.footer {
+  flex: none;
+  padding: 3px var(--sim-sp-3);
+  border-top: 1px solid var(--sim-border);
+  color: var(--sim-muted);
+  font-size: var(--sim-fs-xs);
+  line-height: 1.4;
+  text-align: center;
+}
+
+/* wybór wariantu stanu początkowego scenariusza */
+
+/* kabel z ustawioną utratą ramek */
+.linkLossy {
+  stroke: #ea580c;
+}
+
+.lossTag rect {
+  fill: var(--sim-bg);
+  stroke: #ea580c;
+  stroke-width: 1.2;
+}
+
+.lossTag text {
+  font-size: var(--sim-fs-xs);
+  font-weight: 600;
+  fill: #c2410c;
+}
+
+:root[data-theme='dark'] .lossTag text {
+  fill: #fdba74;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.lossPick {
+  display: flex;
+  align-items: center;
+  gap: var(--sim-sp-1);
+  margin-top: 3px;
+  font-size: var(--sim-fs-sm);
+  color: var(--sim-muted);
+}
+
+.lossPick select {
+  font: inherit;
+  padding: 1px 3px;
+}
+
+/* lista zdarzeń: etykieta warstwy 4 obok etykiety aplikacji i skrót nagłówka TCP / UDP */
+.evProto {
+  white-space: nowrap;
+}
+
+.evProto .chip + .chip {
+  margin-left: 3px;
+}
+
+.evL4 {
+  color: var(--sim-muted);
+  font-size: 0.92em;
+  font-family: var(--ifm-font-family-monospace, ui-monospace, monospace);
+}
+
+/* ---------- układ Laboratorium ----------
+   Klasa .uiLab na .root podmienia tokeny --sim-* dla motywu jasnego i ciemnego.
+   Na wąskim ekranie zostaje układ w kolumnie z oknami nad schematem. */
+
+.uiLab {
+  --sim-good: #15803d;
+  --sim-bad: #b91c1c;
+}
+
+:global(html[data-theme='light']) .uiLab {
+  --sim-bg: #ffffff;
+  --sim-canvas: #f6f7f9;
+  --sim-fg: #1b2129;
+  --sim-muted: #566070;
+  --sim-border: #e2e6eb;
+  --sim-soft: #f6f7f9;
+  --sim-soft2: #eef1f4;
+  --sim-primary: #0f766e;
+  --sim-primary-fg: #ffffff;
+}
+
+:global(html[data-theme='dark']) .uiLab {
+  --sim-bg: #12171d;
+  --sim-canvas: #0f1318;
+  --sim-fg: #e6e9ee;
+  --sim-muted: #8b95a3;
+  --sim-border: #26303a;
+  --sim-soft: #161c23;
+  --sim-soft2: #1c242d;
+  --sim-primary: #2dd4bf;
+  --sim-primary-fg: #06201c;
+  --sim-good: #4ade80;
+  --sim-bad: #f87171;
+}
+
+/* --- Laboratorium: pionowy pasek narzędzi po lewej --- */
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sim-sp-2);
+  width: 84px;
+  flex-shrink: 0;
+  padding: var(--sim-sp-3) 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--sim-border);
+  background: var(--sim-bg);
+}
+
+.rail .tiles {
+  flex-direction: column;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: var(--sim-sp-1);
+}
+
+/* kafelek urządzenia: duża ikona i krótki podpis pod nią – te same podpisy co w pasku urządzeń */
+.rail .tile {
+  flex-direction: column;
+  gap: 2px;
+  width: 64px;
+  min-height: 56px;
+  padding: 6px 2px var(--sim-sp-1);
+  justify-content: center;
+  font-size: var(--sim-fs-xs);
+  line-height: 1.1;
+}
+
+.rail .tile svg {
+  width: 34px;
+  height: 34px;
+}
+
+.rail .tile > span {
+  display: block;
+}
+
+/* narzędzia i opisy: siatka 2 kolumny, przyciski 36 px, ikony 20 px; podpis zostaje dla czytnika ekranu */
+.rail .group {
+  display: grid;
+  grid-template-columns: repeat(2, 36px);
+  gap: var(--sim-sp-1);
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.rail .group .btn {
+  width: 36px;
+  height: 36px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-sm);
+}
+
+.rail .btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.rail .toolT,
+.rail .btn > span[aria-hidden='true'] {
+  font-size: var(--sim-fs-lg);
+  line-height: 1;
+}
+
+.rail .tlabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.rail .sep {
+  width: 48px;
+  height: 1px;
+  align-self: center;
+  margin: var(--sim-sp-1) 0;
+}
+
+/* --- okno urządzenia zadokowane w panelu (oba układy) --- */
+
+.winDocked {
+  position: static;
+  width: auto;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  max-height: none;
+  resize: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.winDocked .winTitle {
+  cursor: default;
+  padding: var(--sim-sp-2) var(--sim-sp-2) var(--sim-sp-2) var(--sim-sp-3);
+  background: var(--sim-bg);
+}
+
+.winDocked .winBody {
+  flex-direction: column;
+}
+
+.winDocked .winNav {
+  flex-direction: row;
+  width: auto;
+  flex-shrink: 0;
+  overflow-x: auto;
+  border-right: 0;
+  border-bottom: 1px solid var(--sim-border);
+  background: var(--sim-bg);
+  padding: 6px var(--sim-sp-2);
+}
+
+.winDocked .winNav button {
+  white-space: nowrap;
+}
+
+.winDocked .winContent {
+  padding: var(--sim-sp-3);
+}
+
+.winDocked .winFoot {
+  white-space: normal;
+}
+
+.sideWin {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sideEmpty {
+  padding: var(--sim-sp-4) var(--sim-sp-3);
+  color: var(--sim-muted);
+  font-size: var(--sim-fs-md);
+}
+
+/* karty panelu bocznego: otwarte urządzenia, Scenariusz, Pomoc */
+.ctabs {
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  min-height: 38px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--sim-border);
+  background: var(--sim-soft);
+  scrollbar-width: thin;
+}
+
+/* karty urządzeń przewijają się w poziomie; Scenariusz i Pomoc zostają widoczne po prawej */
+.ctabsDev {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.ctab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px 0 var(--sim-sp-3);
+  border-right: 1px solid var(--sim-border);
+  color: var(--sim-muted);
+  font-size: var(--sim-fs-md);
+  white-space: nowrap;
+}
+
+.ctab > button {
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ctabOn {
+  background: var(--sim-bg);
+  color: var(--sim-fg);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--sim-primary);
+}
+
+.ctabClose {
+  width: 22px;
+  justify-content: center;
+  border-radius: var(--sim-r-xs) !important;
+  font-size: var(--sim-fs-sm);
+}
+
+.ctabClose:hover {
+  background: var(--sim-soft2) !important;
+}
+
+.ctabRest {
+  margin-left: auto;
+  border-left: 1px solid var(--sim-border);
+  border-right: 0;
+}
+
+/* ---------- okno Ustawienia ---------- */
+
+.setBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--sim-z-dialog);
+  display: grid;
+  place-items: center;
+  padding: var(--sim-sp-4);
+  background: rgba(15, 19, 24, 0.55);
+}
+
+.setDialog {
+  width: min(680px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  background: var(--sim-bg);
+  color: var(--sim-fg);
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-lg);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+}
+
+.setHead {
+  display: flex;
+  align-items: center;
+  padding: var(--sim-sp-3) var(--sim-sp-4);
+  border-bottom: 1px solid var(--sim-border);
+}
+
+.setHead h2 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--sim-fs-lg);
+}
+
+.setGroup {
+  margin: 0;
+  padding: var(--sim-sp-4);
+  border: 0;
+}
+
+.setGroup legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin-bottom: var(--sim-sp-1);
+  font-weight: 600;
+}
+
+.setGroup > p {
+  clear: both;
+  margin-bottom: var(--sim-sp-3);
+  font-size: var(--sim-fs-sm);
+}
+
+.setSeg {
+  clear: both;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--sim-r-md);
+  background: var(--sim-soft2);
+}
+
+.setSeg label {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: var(--sim-r-sm);
+  font-size: var(--sim-fs-md);
+  color: var(--sim-muted);
+  cursor: pointer;
+}
+
+.setSeg input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.setSeg label:focus-within {
+  outline: 2px solid var(--sim-primary);
+}
+
+.setSegOn {
+  background: var(--sim-bg);
+  color: var(--sim-fg) !important;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.15);
+}
+
+.setFoot {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--sim-sp-2);
+  padding: var(--sim-sp-3) var(--sim-sp-4);
+  border-top: 1px solid var(--sim-border);
+}
+
+/* liczba interfejsów każdego rodzaju (ui/PortLayoutFields.tsx) */
+.portLayout {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sim-sp-2);
+  flex-basis: 100%;
+}
+
+.portLayout label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sim-sp-1);
+  font-size: var(--sim-fs-sm);
+}
+
+/* okno „Link do scenariusza” */
+.setDialog > p {
+  margin: var(--sim-sp-3) var(--sim-sp-4) 0;
+  font-size: var(--sim-fs-sm);
+}
+
+.shareForm {
+  display: grid;
+  gap: var(--sim-sp-3);
+  padding: var(--sim-sp-4);
+}
+
+.shareForm > label {
+  display: grid;
+  gap: var(--sim-sp-1);
+  font-weight: 600;
+  font-size: var(--sim-fs-md);
+}
+
+.shareForm select,
+.shareForm input[type='text'] {
+  font: inherit;
+  font-weight: 400;
+  padding: 6px var(--sim-sp-2);
+  color: var(--sim-fg);
+  background: var(--sim-bg);
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-sm);
+}
+
+.shareForm input[readonly] {
+  font-family: var(--sim-mono, ui-monospace, monospace);
+  font-size: var(--sim-fs-sm);
+}
+
+.shareForm > label.shareCheck {
+  display: flex;
+  align-items: center;
+  gap: var(--sim-sp-2);
+  font-weight: 400;
+}
+
+.shareForm > p {
+  margin: 0;
+  font-size: var(--sim-fs-sm);
+}
+
+.setFoot > [role='status'] {
+  margin-right: auto;
+  font-size: var(--sim-fs-sm);
+}
+
+/* okno wklejania (PasteDialog.tsx) */
+.pasteList {
+  display: grid;
+  gap: var(--sim-sp-2);
+  margin: 0;
+  padding: var(--sim-sp-2) var(--sim-sp-3);
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-md);
+}
+
+.pasteList legend {
+  padding: 0 var(--sim-sp-1);
+  font-size: var(--sim-fs-sm);
+  font-weight: 600;
+}
+
+.pasteRow {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: var(--sim-sp-2);
+  cursor: pointer;
+}
+
+.pasteRow > span {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--sim-fs-md);
+}
+
+.pasteRow .muted {
+  font-size: var(--sim-fs-sm);
+}

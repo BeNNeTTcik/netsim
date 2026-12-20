@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "outDir": ".tsbuild/tooling", "types": ["node"] },
+  "include": ["*.ts", "e2e/**/*.ts"]
+}
