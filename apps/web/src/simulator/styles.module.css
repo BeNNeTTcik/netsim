@@ -405,7 +405,7 @@
 
 .profiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 6px;
 }
 
@@ -442,7 +442,7 @@
 
 .packList {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: var(--sim-sp-1) var(--sim-sp-3);
   margin-bottom: var(--sim-sp-2);
 }
@@ -458,12 +458,7 @@
 
 .packItem input {
   margin-top: 3px;
-}
-
-.packItem em {
-  font-style: normal;
-  color: var(--sim-muted);
-  font-size: var(--sim-fs-sm);
+  flex-shrink: 0;
 }
 
 /* ---------- rozwijane menu paska (Sieć / Edytuj / Scenariusze) ---------- */
@@ -1448,42 +1443,142 @@
   padding: 10px var(--sim-sp-3);
 }
 
-.tasks ol {
-  padding-left: 1.2em;
-}
-
-.tasks li {
-  margin-bottom: var(--sim-sp-2);
-}
-
-.tasks label {
+.scMeta {
   display: flex;
-  gap: 6px;
-  align-items: flex-start;
-  cursor: pointer;
+  gap: var(--sim-sp-1);
+  margin: 2px 0 var(--sim-sp-2);
 }
 
-.tasks input {
-  margin-top: 3px;
+.scMeta .chip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--sim-soft2);
+  color: var(--sim-muted);
+  font-size: var(--sim-fs-sm);
 }
 
-.tasks details {
-  margin: 3px 0 0 22px;
+/* cel scenariusza – pierwszy akapit opisu */
+.scGoal {
+  margin: 0 0 var(--sim-sp-2);
+  line-height: 1.5;
+}
+
+.scMore {
+  margin-bottom: var(--sim-sp-3);
   font-size: var(--sim-fs-md);
   color: var(--sim-muted);
 }
 
-.tasks summary {
+.scMore summary {
+  cursor: pointer;
+  color: var(--sim-primary);
+}
+
+.scMore p {
+  margin: var(--sim-sp-1) 0 0;
+}
+
+/* lista zadań: karta z postępem, zadania jako wiersze z narzędziami po prawej */
+.taskBox {
+  border: 1px solid var(--sim-border);
+  border-radius: var(--sim-r-md);
+  padding: var(--sim-sp-2) var(--sim-sp-3) var(--sim-sp-1);
+  margin-bottom: var(--sim-sp-3);
+}
+
+.taskHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.taskBar {
+  height: 4px;
+  margin: 6px 0 var(--sim-sp-1);
+  border-radius: 2px;
+  background: var(--sim-soft2);
+  overflow: hidden;
+}
+
+.taskBar span {
+  display: block;
+  height: 100%;
+  background: var(--sim-primary);
+  transition: width 0.3s;
+}
+
+.taskList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taskList li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px var(--sim-sp-2);
+  padding: 6px 0;
+  border-top: 1px solid var(--sim-border);
+}
+
+.taskList li:first-child {
+  border-top: 0;
+}
+
+.taskList label {
+  display: flex;
+  gap: var(--sim-sp-2);
+  align-items: flex-start;
   cursor: pointer;
 }
 
-.taskDone > label > span:first-of-type {
+.taskList input {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+.taskTools {
+  display: flex;
+  gap: var(--sim-sp-1);
+  align-items: flex-start;
+}
+
+.hintBtn {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--sim-border);
+  border-radius: 50%;
+  background: var(--sim-bg);
+  color: var(--sim-muted);
+  font: inherit;
+  font-size: var(--sim-fs-xs);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hintBtn:hover,
+.hintBtn[aria-expanded='true'] {
+  border-color: var(--sim-primary);
+  color: var(--sim-primary);
+}
+
+.taskHint {
+  grid-column: 1 / -1;
+  margin: 0 0 0 22px;
+  padding: 6px var(--sim-sp-2);
+  border-left: 2px solid var(--sim-primary);
+  background: var(--sim-soft);
+  font-size: var(--sim-fs-md);
+  color: var(--sim-muted);
+}
+
+.taskDone .taskText {
   color: var(--sim-muted);
   text-decoration: line-through;
 }
 
 .auto {
-  margin-left: auto;
   font-size: var(--sim-fs-xs);
   padding: 1px 5px;
   border-radius: var(--sim-r-xs);
@@ -1941,12 +2036,6 @@
   border-color: var(--sim-border);
   color: var(--sim-muted);
   text-decoration: line-through;
-}
-
-.pfGroup .pfNote {
-  margin: 6px 0 0 22px;
-  font-size: var(--sim-fs-xs);
-  color: var(--sim-muted);
 }
 
 .runSel {

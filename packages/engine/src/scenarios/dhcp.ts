@@ -42,18 +42,18 @@ export default defineScenario({
     {
       id: 'bez-serwera',
       name: 'Serwer DHCP nieskonfigurowany',
-      description: 'R1 nie ma puli adresów – utwórz ją w oknie Serwer DHCP albo w terminalu R1: ip dhcp pool LAN (tryb configure terminal).',
+      description: 'R1 nie ma puli adresów – utwórz ją.',
     },
     {
       id: 'serwer',
       name: 'Serwer działa',
-      description: 'Pula 192.168.10.100–150 na R1 – wystarczy uruchomić klienta DHCP na komputerze.',
+      description: 'Pula na R1 gotowa – pobierz adres na komputerze.',
       config: { R1: POOL },
     },
     {
       id: 'adresy',
       name: 'Komputery mają adresy',
-      description: 'Serwer działa, a PC1–PC3 już pobrały adresy.',
+      description: 'Adresy już pobrane.',
       config: { R1: POOL, PC1: 'dhcp-client start', PC2: 'dhcp-client start', PC3: 'dhcp-client start' },
     },
   ],

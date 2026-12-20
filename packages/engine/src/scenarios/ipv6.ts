@@ -48,12 +48,12 @@ export default defineScenario({
     {
       id: 'link-local',
       name: 'Tylko adresy link-local',
-      description: 'PC1 i PC2 nie mają jeszcze adresu globalnego – włącz na nich autokonfigurację IPv6 (SLAAC).',
+      description: 'Bez adresu globalnego – włącz SLAAC.',
     },
     {
       id: 'slaac',
       name: 'Po autokonfiguracji (SLAAC)',
-      description: 'PC1 i PC2 zbudowały adresy z prefiksu 2001:db8:1::/64.',
+      description: 'Adresy z prefiksu 2001:db8:1::/64.',
       config: { PC1: 'ipv6 autoconf', PC2: 'ipv6 autoconf' },
     },
   ],

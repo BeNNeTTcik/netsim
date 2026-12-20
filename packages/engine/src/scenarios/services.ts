@@ -45,11 +45,11 @@ export default defineScenario({
 
   start: 'bez-adresow',
   variants: [
-    { id: 'bez-adresow', name: 'Komputery bez adresów', description: 'Najpierw pobierz adresy przez DHCP na PC1 i PC2.' },
+    { id: 'bez-adresow', name: 'Komputery bez adresów', description: 'Najpierw pobierz adresy przez DHCP.' },
     {
       id: 'adresy',
       name: 'Komputery mają adresy',
-      description: 'PC1 i PC2 pobrały już adres i serwer DNS – od razu można otwierać strony i wysyłać pocztę.',
+      description: 'Adresy pobrane – od razu strony i poczta.',
       config: { PC1: 'dhcp-client start', PC2: 'dhcp-client start' },
     },
   ],

@@ -37,6 +37,7 @@ import { simToOs } from '@netsim/engine/ostools';
 import { type Clip, type KeepConfig, copyDevices, pasteClip } from '@netsim/engine/clipboard';
 import { EXTRA_SCENARIOS, buildScenario, scenarioById, scenarioSig, tasksOf, variantOf, visibleScenarios } from '@netsim/engine/scenarios';
 import { COPYRIGHT, TRADEMARKS } from '@netsim/engine/license';
+import { ScenarioInfo } from './ScenarioInfo';
 import { type Lesson, lessonTasks, netFile, readNetFile } from '@netsim/engine/lesson';
 import { PACKS, PROFILES, PackId, PackSet, devicesFor, matchProfile, packSet, protocolsFor, withDeps, without } from '@netsim/engine/packs';
 import { DeviceGlyph, DeviceIcon, UiIcon, UiIconName } from './icons';
@@ -1434,58 +1435,17 @@ export default function Simulator({
         />
       </Suspense>
     ) : (
-      <div className={styles.tasks}>
-        <h3>{lesson?.title ?? sc.title}</h3>
-        <p className={styles.muted}>
-          {lesson ? 'scenariusz z pliku · ' : ''}
-          {tasksOn ? `Poziom: ${lesson?.level ?? sc.level} · ` : ''}pakiety:{' '}
-          {PACKS.filter((p) => packs[p.id])
-            .map((p) => p.name)
-            .join(', ')}
-        </p>
-        {(lesson?.description ?? sc.description)
-          .split('\n')
-          .filter((l) => l.trim())
-          .map((l, i) => (
-            <p key={i}>{l}</p>
-          ))}
-        {tasksOn && (
-          <ol>
-            {tasks.map((t, i) => (
-              <li key={i} className={done[i] ? styles.taskDone : ''}>
-                <label>
-                  <input type="checkbox" checked={!!done[i]} disabled={!!t.check} onChange={() => setDone((d) => ({ ...d, [i]: !d[i] }))} />
-                  <span>{t.text}</span>
-                  {t.check && (
-                    <span className={styles.auto} title="Sprawdzane automatycznie">
-                      auto
-                    </span>
-                  )}
-                </label>
-                {t.hint && (
-                  <details>
-                    <summary>Podpowiedź</summary>
-                    {t.hint}
-                  </details>
-                )}
-              </li>
-            ))}
-          </ol>
-        )}
-        {tasksOn && !tasks.length && <p className={styles.muted}>Ten scenariusz nie ma zadań – eksperymentuj swobodnie.</p>}
-        {!tasksOn && (
-          <p className={styles.muted}>
-            Scenariusz to gotowa topologia startowa. Zmieniaj ją dowolnie – Sieć → Reset przywraca stan początkowy, a Sieć → Nowa pusta sieć daje czystą kartkę.
-          </p>
-        )}
-        <Button
-          className={styles.lessonEditBtn}
-          onClick={() => setLessonEdit(true)}
-          title="Dla nauczyciela: własny opis i zadania z automatycznym sprawdzeniem"
-        >
-          {lesson ? 'Edytuj opis i zadania' : 'Dodaj własny opis i zadania'}
-        </Button>
-      </div>
+      <ScenarioInfo
+        title={lesson?.title ?? sc.title}
+        level={tasksOn ? (lesson?.level ?? sc.level) : undefined}
+        fromFile={!!lesson}
+        description={lesson?.description ?? sc.description}
+        tasksOn={tasksOn}
+        tasks={tasks}
+        done={done}
+        onToggle={(i) => setDone((d) => ({ ...d, [i]: !d[i] }))}
+        onEdit={() => setLessonEdit(true)}
+      />
     );
 
   return (
@@ -1689,30 +1649,27 @@ export default function Simulator({
                       type="button"
                       key={pr.id}
                       className={`${styles.profile} ${profile?.id === pr.id ? styles.profileOn : ''}`}
+                      title={pr.desc}
                       onClick={() => setPacks(packSet(pr.packs), `Profil: ${pr.name}.`)}
                     >
                       <strong>{pr.name}</strong>
-                      <span>{pr.desc}</span>
                     </button>
                   ))}
                 </div>
                 <h4>Pakiety protokołów</h4>
                 <div className={styles.packList}>
                   {PACKS.map((p) => (
-                    <label key={p.id} className={styles.packItem}>
+                    <label
+                      key={p.id}
+                      className={styles.packItem}
+                      title={`${p.desc}${p.requires ? ` Wymaga: ${p.requires.map((r) => PACKS.find((x) => x.id === r)!.name).join(', ')}.` : ''}`}
+                    >
                       <input type="checkbox" checked={packs[p.id]} onChange={() => togglePack(p.id)} />
-                      <span>
-                        <strong>{p.name}</strong>
-                        {p.requires && <em> · wymaga: {p.requires.map((r) => PACKS.find((x) => x.id === r)!.name).join(', ')}</em>}
-                        <br />
-                        <span className={styles.muted}>{p.desc}</span>
-                      </span>
+                      <span>{p.name}</span>
                     </label>
                   ))}
                 </div>
-                <p className={styles.muted}>
-                  Wyłączony pakiet znika z palety, okien, CLI i filtrów, a urządzenia przestają obsługiwać jego protokoły. Scenariusz zapamiętuje swój zestaw.
-                </p>
+                <p className={styles.muted}>Opis pakietu pokaże się po najechaniu kursorem.</p>
               </div>
             )}
           </div>
@@ -2094,9 +2051,6 @@ export default function Simulator({
               <div className={styles.startPick} role="dialog" aria-label="Wybór stanu początkowego">
                 <div className={styles.startPickBox}>
                   <h4>{sc.title}</h4>
-                  <p className={styles.muted}>
-                    Od czego zaczynasz? Wybór wczytuje scenariusz od nowa – później zmienisz go przyciskiem „Stan początkowy” na pasku.
-                  </p>
                   <div className={styles.startPickList}>
                     {shownVariants.map((v) => (
                       <button

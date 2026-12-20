@@ -126,7 +126,7 @@ export default defineScenario({
     {
       id: 'statyczny',
       name: 'Trasy statyczne – do skonfigurowania',
-      description: 'Każdy router potrzebuje dwóch tras statycznych – do sieci LAN pozostałych routerów.',
+      description: 'Każdy router potrzebuje dwóch tras statycznych.',
       tasks: [
         {
           text: 'Na R1 dodaj trasy statyczne do 192.168.2.0/24 (przez R2) i 192.168.3.0/24 (przez R3).',
@@ -153,7 +153,7 @@ export default defineScenario({
     {
       id: 'rip',
       name: 'RIP v2 – do skonfigurowania',
-      description: 'Routery mają tylko adresy. Włącz RIP na wszystkich trzech – trasy pojawią się same.',
+      description: 'Tylko adresy – włącz RIP na trzech routerach.',
       tasks: [
         {
           text: 'Włącz RIP na R1, R2 i R3 dla wszystkich ich sieci (LAN i łącza między routerami).',
@@ -180,7 +180,7 @@ export default defineScenario({
     {
       id: 'ospf',
       name: 'OSPF – do skonfigurowania',
-      description: 'Routery mają tylko adresy. Włącz OSPF (obszar 0) na wszystkich trzech, potem zmień koszt wolnego łącza R1–R3.',
+      description: 'Tylko adresy – włącz OSPF na trzech routerach.',
       tasks: [
         {
           text: 'Włącz OSPF w obszarze 0 na R1, R2 i R3 dla wszystkich ich sieci.',

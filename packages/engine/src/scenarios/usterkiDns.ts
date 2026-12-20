@@ -151,7 +151,7 @@ export default defineScenario({
     {
       id: 'zgloszenie-1',
       name: 'Zgłoszenie 1 – „strona nie działa”',
-      description: 'Każdy komputer ma inną usterkę w ustawieniach DNS, a do tego coś jest nie tak w strefie na serwerze.',
+      description: 'Usterki DNS na komputerach i w strefie serwera.',
       config: {
         // rekord z literówką w adresie (powinno być .80)
         'SRV-DNS': `dns-record add ${WWW} A 192.168.2.8\ndns-record add plan.szkola.lab A 192.168.2.80`,
@@ -165,7 +165,7 @@ export default defineScenario({
     {
       id: 'zgloszenie-2',
       name: 'Zgłoszenie 2 – „wczoraj działało”',
-      description: 'Po porządkach w serwerowni nazwy przestały działać. Jeden komputer zachowuje się inaczej niż pozostałe.',
+      description: 'Nazwy nie działają, jeden komputer inaczej niż reszta.',
       config: {
         // serwer DNS bez bramy (odpowiedzi do pracowni nie wychodzą) i rekord z literówką w nazwie
         'SRV-DNS': `route del default\ndns-record add ww.szkola.lab A 192.168.2.80\ndns-record add plan.szkola.lab A 192.168.2.80`,

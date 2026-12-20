@@ -94,17 +94,17 @@ export default defineScenario({
 
   start: 'bez-strat',
   variants: [
-    { id: 'bez-strat', name: 'Łącze bez strat', description: 'Wszystkie ramki docierają – porównaj sam przebieg TCP i UDP.' },
+    { id: 'bez-strat', name: 'Łącze bez strat', description: 'Wszystkie ramki docierają.' },
     {
       id: 'straty',
       name: 'Łącze gubi 20% ramek',
-      description: 'Co piąta ramka (średnio) ginie między R1 a R2. TCP retransmituje zgubione segmenty, UDP po prostu je traci.',
+      description: 'Ginie co piąta ramka.',
       config: { R1: 'interface GigabitEthernet0/1 loss 20' },
     },
     {
       id: 'straty-duze',
       name: 'Bardzo słabe łącze (50%)',
-      description: 'Połowa ramek ginie – TCP wydłuża RTO i ponawia, aż w końcu może zerwać połączenie.',
+      description: 'Ginie połowa ramek.',
       config: { R1: 'interface GigabitEthernet0/1 loss 50' },
     },
   ],

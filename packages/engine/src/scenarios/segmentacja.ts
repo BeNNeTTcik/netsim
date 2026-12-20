@@ -104,19 +104,19 @@ export default defineScenario({
     {
       id: 'start',
       name: 'Krok 1.1 – do wykonania',
-      description: 'Komputery są podłączone, ale nie mają adresów, a przełączniki nie są ze sobą połączone.',
+      description: 'Bez adresów i bez kabla między przełącznikami.',
     },
     {
       id: 'plaska',
       name: 'Krok 1.1 – sieć płaska (gotowa)',
-      description: 'Przełączniki połączone kablem GigabitEthernet0/8 – GigabitEthernet0/8, adresy z Tabeli 5. Można od razu robić testy z Tabeli 6.',
+      description: 'Adresy i kabel między przełącznikami – od razu testy z Tabeli 6.',
       links: [['SW-U:GigabitEthernet0/8', 'SW-N:GigabitEthernet0/8']],
       config: PLASKA,
     },
     {
       id: 'odciecie',
       name: 'Krok 1.2 – całkowite odcięcie',
-      description: 'Adresy z Tabeli 5, ale bez kabla między przełącznikami.',
+      description: 'Adresy z Tabeli 5, bez kabla między przełącznikami.',
       config: PLASKA,
     },
     {

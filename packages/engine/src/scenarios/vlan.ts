@@ -26,11 +26,11 @@ export default defineScenario({
 
   start: 'bez-vlan',
   variants: [
-    { id: 'bez-vlan', name: 'Bez VLAN-ów', description: 'Wszystkie porty w domyślnym VLAN-ie 1 – każdy widzi każdego.' },
+    { id: 'bez-vlan', name: 'Bez VLAN-ów', description: 'Wszyscy w VLAN 1.' },
     {
       id: 'gotowa',
       name: 'VLAN 10 i 20',
-      description: 'PC1 i PC2 w VLAN 10 (BIURO), PC3 i PC4 w VLAN 20 (GOSCIE).',
+      description: 'Dwa VLAN-y: BIURO i GOSCIE.',
       config: {
         SW1: `
           vlan add 10 name BIURO

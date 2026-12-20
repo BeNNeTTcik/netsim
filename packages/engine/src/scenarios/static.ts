@@ -56,11 +56,11 @@ export default defineScenario({
 
   start: 'bez-tras',
   variants: [
-    { id: 'bez-tras', name: 'Bez tras statycznych', description: 'Routery znają tylko sieci podłączone bezpośrednio.' },
+    { id: 'bez-tras', name: 'Bez tras statycznych', description: 'Tylko sieci podłączone bezpośrednio.' },
     {
       id: 'gotowa',
       name: 'Trasy skonfigurowane',
-      description: 'R1 i R2 mają trasy do sieci za drugim routerem.',
+      description: 'Trasy gotowe.',
       config: {
         R1: 'route add 192.168.2.0/24 via 10.0.0.2',
         R2: 'route add 192.168.1.0/24 via 10.0.0.1',

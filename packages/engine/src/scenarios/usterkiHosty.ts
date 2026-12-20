@@ -60,7 +60,7 @@ const reaches = (c: CheckCtx, pc: string) => {
 };
 
 const pcTask = (pc: string): Task => ({
-  text: `${pc} łączy się z serwerem (ping ${SRV} albo strona http://${SRV}).`,
+  text: `${pc} łączy się z serwerem.`,
   hint: 'Zacznij od objawu: komunikat pinga. Potem ipconfig i route print na komputerze (Pingwinek: ip addr, ip route) – porównaj z poprawną konfiguracją z opisu.',
   check: (c) => reaches(c, pc),
 });
@@ -138,7 +138,7 @@ export default defineScenario({
     {
       id: 'zgloszenie-1',
       name: 'Zgłoszenie 1 – cztery komputery, cztery usterki',
-      description: 'Każdy komputer ma inną usterkę w konfiguracji IP. Serwer i router działają.',
+      description: 'Każdy komputer ma inną usterkę IP.',
       config: {
         // brak bramy
         PC1: 'ip add 192.168.1.11/24 dev GigabitEthernet0/0',
@@ -154,7 +154,7 @@ export default defineScenario({
     {
       id: 'zgloszenie-2',
       name: 'Zgłoszenie 2 – usterki trudniejsze',
-      description: 'Usterki są mniej oczywiste, a jedna z nich nie leży na żadnym komputerze w pracowni.',
+      description: 'Trudniejsze usterki, jedna poza komputerami.',
       config: {
         // wyłączony interfejs
         PC1: 'ip add 192.168.1.11/24 dev GigabitEthernet0/0\nroute add default via 192.168.1.1\ninterface GigabitEthernet0/0 down',

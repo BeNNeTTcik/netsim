@@ -73,7 +73,7 @@ export default defineScenario({
 
   start: 'bez-ochrony',
   variants: [
-    { id: 'bez-ochrony', name: 'Bez ochrony', description: 'Atak działa: fałszywy DHCP odpowiada, obcy przełącznik i gość mają dostęp.' },
+    { id: 'bez-ochrony', name: 'Bez ochrony', description: 'Ataki działają.' },
     {
       id: 'zabezpieczona',
       name: 'SW1 zabezpieczony',

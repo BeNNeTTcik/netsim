@@ -75,17 +75,17 @@ export default defineScenario({
 
   start: 'wylaczone',
   variants: [
-    { id: 'wylaczone', name: 'DNS64 i NAT64 wyłączone', description: 'Komputery IPv6 nie dostaną się do serwera IPv4.' },
+    { id: 'wylaczone', name: 'DNS64 i NAT64 wyłączone', description: 'Komputery IPv6 nie dotrą do serwera IPv4.' },
     {
       id: 'dns64',
       name: 'Tylko DNS64',
-      description: 'Nazwa ma już syntetyczny adres AAAA, ale router nie umie go jeszcze przetłumaczyć.',
+      description: 'DNS64 działa, NAT64 jeszcze nie.',
       config: { DNS64: 'dns64 enable' },
     },
     {
       id: 'gotowa',
       name: 'DNS64 i NAT64 działają',
-      description: 'Strona http://www.ipv4.lab otwiera się z komputera tylko z IPv6.',
+      description: 'Działa – strona IPv4 otwiera się z IPv6.',
       config: { DNS64: 'dns64 enable', R1: 'nat64 enable prefix 64:ff9b::/96 pool 192.0.2.1' },
     },
   ],

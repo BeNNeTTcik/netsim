@@ -76,11 +76,11 @@ export default defineScenario({
 
   start: 'jeden-koniec',
   variants: [
-    { id: 'jeden-koniec', name: 'Tunel tylko na R2', description: 'R2 ma tunel skonfigurowany, R1 jeszcze nie (wzór: show running-config na R2).' },
+    { id: 'jeden-koniec', name: 'Tunel tylko na R2', description: 'Tunel tylko na R2 – skonfiguruj R1.' },
     {
       id: 'gotowa',
       name: 'Tunel działa',
-      description: 'Oba końce tunelu są skonfigurowane – ping między wyspami działa.',
+      description: 'Oba końce gotowe – ping działa.',
       config: {
         R1: `
           tunnel add tun0 mode 6in4 local 203.0.113.1 remote 198.51.100.2

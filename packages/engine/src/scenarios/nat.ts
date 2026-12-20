@@ -119,7 +119,7 @@ export default defineScenario({
     {
       id: 'statyczny',
       name: 'NAT statyczny – do skonfigurowania',
-      description: 'Serwer szkoły ma być widoczny z Internetu pod stałym adresem 203.0.113.100.',
+      description: 'Serwer widoczny z Internetu pod stałym adresem.',
       tasks: [
         MARK,
         {
@@ -143,7 +143,7 @@ export default defineScenario({
     {
       id: 'dynamiczny',
       name: 'NAT dynamiczny – do skonfigurowania',
-      description: 'Komputery dostają adresy publiczne z puli 203.0.113.10–203.0.113.11 – dwa adresy na trzy komputery.',
+      description: 'Pula dwóch adresów publicznych na trzy komputery.',
       tasks: [
         MARK,
         {
@@ -168,7 +168,7 @@ export default defineScenario({
     {
       id: 'pat',
       name: 'PAT (overload) – do skonfigurowania',
-      description: 'Wszystkie komputery wychodzą do Internetu pod jednym adresem R1 (203.0.113.2), rozróżniane numerami portów.',
+      description: 'Wszystkie komputery pod jednym adresem R1.',
       tasks: [
         MARK,
         {

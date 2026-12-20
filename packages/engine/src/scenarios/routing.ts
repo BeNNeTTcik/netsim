@@ -47,12 +47,12 @@ export default defineScenario({
     {
       id: 'wylaczone',
       name: 'Interfejsy routera wyłączone',
-      description: 'Adresy są nadane, ale GigabitEthernet0/0 i GigabitEthernet0/1 na R1 trzeba włączyć.',
+      description: 'Interfejsy R1 są wyłączone.',
     },
     {
       id: 'gotowa',
       name: 'Router działa',
-      description: 'Interfejsy R1 są włączone – ping między sieciami działa od razu.',
+      description: 'Interfejsy R1 włączone – ping działa.',
       config: {
         R1: `
           interface GigabitEthernet0/0 up

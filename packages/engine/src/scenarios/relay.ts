@@ -53,11 +53,11 @@ export default defineScenario({
 
   start: 'bez-przekaznika',
   variants: [
-    { id: 'bez-przekaznika', name: 'Bez przekaźnika', description: 'R1 nie przekazuje DHCP – klienci nie dostaną adresu.' },
+    { id: 'bez-przekaznika', name: 'Bez przekaźnika', description: 'Klienci nie dostaną adresu.' },
     {
       id: 'gotowa',
       name: 'Przekaźnik włączony',
-      description: 'R1 przekazuje zapytania DHCP z GigabitEthernet0/0 do serwera 10.0.10.10.',
+      description: 'R1 przekazuje DHCP do serwera.',
       config: { R1: 'dhcp-relay set dev GigabitEthernet0/0 server 10.0.10.10' },
     },
   ],

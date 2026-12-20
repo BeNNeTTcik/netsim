@@ -106,7 +106,6 @@ export function ProtoFilter({ protos, filters, onChange }: Props) {
                     </button>
                   ))}
                 </div>
-                {g.id === 'transport' && <p className={styles.pfNote}>Ukrycie TCP albo UDP ukrywa też usługi, które przez nie przechodzą (np. HTTP, DNS).</p>}
               </div>
             );
           })}
